@@ -29,7 +29,7 @@ HOW TO RUN
     # only put the working copy back to the pristine baseline and verify it
     python scripts/phase0_repin_spike.py --mode rollback-only
 
-`--sample-dir` defaults to $PINCONTRACT_SAMPLE, then <repo>/LiIon-555-Breathing-Light.
+`--sample-dir` defaults to $PINCONTRACT_555_SAMPLE_DIR, then <repo>/LiIon-555-Breathing-Light.
 `--lceda-bin` defaults to $LCEDA_PRO_BIN, then `lceda-pro` on PATH. No path is
 hardcoded (AGENTS.md §4.3.3 / docs/INTERFACES.md §5.1.1).
 
@@ -42,7 +42,7 @@ WRITE SCOPE
 Only `scripts/` (this file + scripts/phase0_spikes/*.js) and `tmp/` are written.
 The working copy lives in `tmp/555-spike/LiIon-555-Breathing-Light/`; the
 reference sample (default `<repo>/LiIon-555-Breathing-Light`, override with
-`--sample-dir` / `$PINCONTRACT_SAMPLE`) is hash-verified at the start and at the
+`--sample-dir` / `$PINCONTRACT_555_SAMPLE_DIR`) is hash-verified at the start and at the
 end and is never written to.
 
 OUTPUT
@@ -80,7 +80,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SPIKES = ROOT / "scripts" / "phase0_spikes"
 # The read-only reference sample the working copy is made from. Injected via
-# --sample-dir / $PINCONTRACT_SAMPLE; defaults to the in-repo reference sample
+# --sample-dir / $PINCONTRACT_555_SAMPLE_DIR; defaults to the in-repo reference sample
 # location that AGENTS.md §2 expects. Resolved in main().
 ORIGINAL = ROOT / "LiIon-555-Breathing-Light"
 COPY = ROOT / "tmp" / "555-spike" / "LiIon-555-Breathing-Light"
@@ -427,14 +427,14 @@ def resolve_lceda(explicit=None):
 
 
 def resolve_sample(explicit=None):
-    """--sample-dir / $PINCONTRACT_SAMPLE, else <repo>/LiIon-555-Breathing-Light."""
-    cand = explicit or os.environ.get("PINCONTRACT_SAMPLE")
+    """--sample-dir / $PINCONTRACT_555_SAMPLE_DIR, else <repo>/LiIon-555-Breathing-Light."""
+    cand = explicit or os.environ.get("PINCONTRACT_555_SAMPLE_DIR")
     path = Path(cand) if cand else ORIGINAL
     if not path.is_dir():
         raise SystemExit(
             f"reference sample not found: {path}\n"
             "Pass --sample-dir <path to LiIon-555-Breathing-Light>, "
-            "or set $PINCONTRACT_SAMPLE.")
+            "or set $PINCONTRACT_555_SAMPLE_DIR.")
     return path.resolve()
 
 
@@ -446,7 +446,7 @@ def main():
                     help="lceda-pro executable (default: $LCEDA_PRO_BIN, then PATH)")
     ap.add_argument("--sample-dir", default=None,
                     help="read-only reference sample dir "
-                         "(default: $PINCONTRACT_SAMPLE, then <repo>/LiIon-555-Breathing-Light)")
+                         "(default: $PINCONTRACT_555_SAMPLE_DIR, then <repo>/LiIon-555-Breathing-Light)")
     ap.add_argument("--inject-failure", action="store_true",
                     help="fail right after the schematic write, to demonstrate the atomic rollback")
     ap.add_argument("--keep-session", action="store_true",
