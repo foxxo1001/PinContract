@@ -42,20 +42,25 @@ jobs:
             exit 1
           fi
 
-          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
-            echo "::error::Secret file .env must never be tracked in Git"
+          # Scan all tracked paths at any depth for .env / .env.* (allowing only .env.example)
+          secret_files=$(git ls-files | grep -E '(^|/)(\.env|\.env\..*)$' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$secret_files" ]; then
+            echo "::error::Forbidden tracked .env secret files detected:"
+            echo "$secret_files"
             exit 1
           fi
 
-          if git ls-files .pincontract_snapshots/ | grep -q .; then
-            echo "::error::.pincontract_snapshots/ must never be tracked in Git"
+          snapshot_files=$(git ls-files | grep -E '(^|/)\.pincontract_snapshots/' || true)
+          if [ -n "$snapshot_files" ]; then
+            echo "::error::.pincontract_snapshots/ must never be tracked in Git:"
+            echo "$snapshot_files"
             exit 1
           fi
 
           echo "SSOT document structure and repository guardrails OK."
 
   lint:
-    name: Lint (Python / Workflow YAML)
+    name: Python Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -72,7 +77,7 @@ jobs:
           set -euo pipefail
           py_files=$(find src tests scripts -type f -name "*.py" 2>/dev/null || true)
           if [ -z "$py_files" ]; then
-            echo "::notice::TODO: 暂无 Python 源码文件，跳过 ruff lint 门禁（待下游实现车道补齐代码后自动生效）。"
+            echo "::notice::TODO [NOT EXECUTED]: 暂无 Python 源码文件，跳过 ruff lint 门禁（待下游实现车道补齐代码后自动生效）。"
             exit 0
           fi
           python -m pip install --upgrade pip ruff
@@ -96,10 +101,10 @@ jobs:
           set -euo pipefail
           test_files=$(find tests -type f \( -name "test_*.py" -o -name "*_test.py" \) 2>/dev/null || true)
           if [ -z "$test_files" ]; then
-            echo "::notice::TODO: 暂无单元测试文件，跳过 pytest 门禁（待 Phase 1-3 测试用例落位后自动生效）。"
+            echo "::notice::TODO [NOT EXECUTED]: 暂无单元测试文件，跳过 pytest 门禁（待 Phase 1-3 测试用例落位后自动生效）。"
             exit 0
           fi
-          python -m pip install --upgrade pip pytest pyyaml
+          python -m pip install --upgrade pip pytest pyyaml jsonschema
           if [ -f "pyproject.toml" ]; then
             python -m pip install -e .
           fi
@@ -117,21 +122,43 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate YAML syntax and schema
+      - name: Validate workflow YAML and dispatch config JSON Schema checks
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip pyyaml
+          python -m pip install --upgrade pip pyyaml jsonschema
           python - <<'PY'
+          import json
+          import os
           import pathlib
           import sys
           import yaml
+          import jsonschema
 
+          summary_lines = ["### YAML & Schema Validation Summary", ""]
+
+          # 1. Always validate GitHub Actions workflow YAML syntax
           workflow_files = sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
           for wf in workflow_files:
-              yaml.safe_load(wf.read_text(encoding="utf-8"))
+              parsed = yaml.safe_load(wf.read_text(encoding="utf-8"))
+              if not isinstance(parsed, dict) or "jobs" not in parsed:
+                  print(f"::error::Invalid workflow YAML structure: {wf}")
+                  sys.exit(1)
               print(f"[OK] Parsed workflow YAML: {wf}")
+          summary_lines.append(f"- Workflow YAML syntax: **PASSED** ({len(workflow_files)} file(s))")
 
+          # 2. Validate any existing JSON Schema definitions under configs/schemas/
+          schema_dir = pathlib.Path("configs/schemas")
+          schema_files = sorted(schema_dir.glob("*.json")) if schema_dir.exists() else []
+          loaded_schemas = {}
+          for sf in schema_files:
+              schema_obj = json.loads(sf.read_text(encoding="utf-8"))
+              validator_cls = jsonschema.validators.validator_for(schema_obj)
+              validator_cls.check_schema(schema_obj)
+              loaded_schemas[sf.name] = (schema_obj, validator_cls(schema_obj))
+              print(f"[OK] Validated JSON Schema definition: {sf}")
+
+          # 3. Discover YAML configuration files under configs/ and examples/
           config_files = []
           for root in ("configs", "examples"):
               p = pathlib.Path(root)
@@ -140,17 +167,85 @@ jobs:
                   config_files.extend(sorted(p.rglob("*.yml")))
 
           if not config_files:
-              print("::notice::TODO: configs/ 与 examples/ 暂无 YAML 文件，跳过芯片约束库与 pin_contract Schema 校验（待 Phase 1 补齐后自动生效）。")
+              msg = (
+                  "TODO [FIELD-LEVEL SCHEMA VALIDATION NOT EXECUTED]: "
+                  "configs/ 与 examples/ 尚无待校验 YAML 配置文件，"
+                  f"configs/schemas/*.json 当前共 {len(schema_files)} 个；"
+                  "字段级 JSON Schema 校验尚未执行（待 Phase 1 T1.2 落位配置与 Schema 后强制生效）。"
+              )
+              print(f"::warning::{msg}")
+              summary_lines.append(f"- Config field-level JSON Schema validation: **NOT EXECUTED (TODO - Phase 1)**")
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as fh:
+                      fh.write("\n".join(summary_lines) + "\n")
               sys.exit(0)
 
+          # 4. Dispatch each config YAML by type to its dedicated JSON Schema (never accept version-only pass)
+          def classify_config(path: pathlib.Path) -> str | None:
+              posix = path.as_posix()
+              name = path.name.lower()
+              if posix.startswith("configs/mcu/"):
+                  return "mcu_constraints.schema.json"
+              if name == "pin_contract.yaml" or name.startswith("pin_contract."):
+                  return "pin_contract.schema.json"
+              return None
+
+          errors = []
+          validated_count = 0
           for cf in config_files:
+              schema_name = classify_config(cf)
+              if schema_name is None:
+                  errors.append(
+                      f"{cf}: Unclassified YAML path (expected configs/mcu/*.yaml or **/pin_contract*.yaml); "
+                      "add an explicit schema mapping before merging."
+                  )
+                  continue
+
               data = yaml.safe_load(cf.read_text(encoding="utf-8"))
-              if not isinstance(data, dict) or "version" not in data:
-                  print(f"::error::YAML config missing top-level 'version' field: {cf}")
-                  sys.exit(1)
-              print(f"[OK] Validated YAML base contract: {cf} (version={data['version']})")
+              if not isinstance(data, dict):
+                  errors.append(f"{cf}: Top-level YAML value must be a mapping object.")
+                  continue
+
+              # Hard pre-check: version must be exact string "1.0" (blocks e.g. version: 9)
+              if not isinstance(data.get("version"), str) or data.get("version") != "1.0":
+                  errors.append(
+                      f"{cf}: Invalid 'version'={data.get('version')!r}; expected exact string '1.0'."
+                  )
+
+              if schema_name not in loaded_schemas:
+                  errors.append(
+                      f"{cf}: Required field-level validator configs/schemas/{schema_name} is missing. "
+                      "Field-level JSON Schema validation cannot be skipped once YAML configs exist."
+                  )
+                  continue
+
+              _, validator = loaded_schemas[schema_name]
+              schema_errs = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
+              if schema_errs:
+                  for se in schema_errs:
+                      loc = ".".join(str(p) for p in se.path) or "<root>"
+                      errors.append(f"{cf} [{schema_name}] at '{loc}': {se.message}")
+              else:
+                  validated_count += 1
+                  print(f"[OK] Field-level schema validated: {cf} -> {schema_name}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              summary_lines.append(f"- Config field-level JSON Schema validation: **FAILED** ({len(errors)} error(s))")
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as fh:
+                      fh.write("\n".join(summary_lines) + "\n")
+              sys.exit(1)
+
+          summary_lines.append(f"- Config field-level JSON Schema validation: **PASSED** ({validated_count} file(s))")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary_lines) + "\n")
           PY
-          # TODO (Phase 1): 当 configs/schemas/*.json 落位后，在此追加 jsonschema 严格字段级校验。
 
   header-compile:
     name: C/C++ Header Syntax Gate
@@ -159,18 +254,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check C/C++ headers syntax with gcc -fsyntax-only
+      - name: Check C/C++ headers syntax (.h / .hpp)
         shell: bash
         run: |
           set -euo pipefail
-          header_files=$(find include examples -type f -name "*.h" 2>/dev/null || true)
+          header_files=$(find include examples -type f \( -name "*.h" -o -name "*.hpp" \) 2>/dev/null | sort || true)
           if [ -z "$header_files" ]; then
-            echo "::notice::TODO: include/ 与 examples/ 暂无 .h 头文件，跳过 gcc -fsyntax-only 编译门禁（待 Phase 1 board_pins.h 落位后自动生效）。"
+            echo "::notice::TODO [NOT EXECUTED]: include/ 与 examples/ 暂无 .h/.hpp 头文件，跳过 C/C++ 头文件编译门禁（待 Phase 1 board_pins.h 与桩头落位后自动生效）。"
             exit 0
           fi
+
+          include_flags=()
+          if [ -d "tests/fixtures/stub_include" ]; then
+            include_flags+=("-I" "tests/fixtures/stub_include")
+            echo "Using ESP-IDF stub include path: tests/fixtures/stub_include"
+          fi
+          if [ -d "include" ]; then
+            include_flags+=("-I" "include")
+          fi
+
           while IFS= read -r hdr; do
             [ -z "$hdr" ] && continue
-            echo "Checking header syntax: $hdr"
-            gcc -x c -fsyntax-only -Wall -Wextra "$hdr"
+            if [[ "$hdr" == *.hpp ]] || head -n 5 "$hdr" | grep -q "pincontract:lang=c++"; then
+              echo "Checking C++17 header syntax: $hdr"
+              g++ -x c++ -std=c++17 -fsyntax-only -Wall -Wextra "${include_flags[@]}" "$hdr"
+            else
+              echo "Checking C11 header syntax: $hdr"
+              gcc -x c -std=c11 -fsyntax-only -Wall -Wextra "${include_flags[@]}" "$hdr"
+            fi
           done <<< "$header_files"
-          # TODO (Phase 1): 若头文件引入 ESP-IDF 宏（如 GPIO_NUM_*），需配合 tests/fixtures/stub_include 提供轻量桩头目录 -I。
