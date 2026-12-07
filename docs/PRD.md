@@ -210,7 +210,7 @@ flowchart TD
 #### Story 0 [P0 · Day 1 最高优先级技术 Spike]：单信号真实换脚与全量 PCB 更新验证
 * **描述**：作为开发者，我必须在正式铺开 Agent 开发前的第一天，用本机 `lceda-pro` 4.1.126 在工程副本上跑通一次真实的单信号换脚写入闭环，摸清非交互全量更新 PCB 的真实行为与验收判据。
 * **验收标准（AC）**：
-  - [ ] 复用现有 [555 样板](LiIon-555-Breathing-Light/README.md) 验证网表（`.enet`）导出与原生检查（`Native-Checks.json`）自动化脚本链路；
+  - [ ] 复用现有 [555 样板](../LiIon-555-Breathing-Light/README.md) 验证网表（`.enet`）导出与原生检查（`Native-Checks.json`）自动化脚本链路；
   - [ ] 搭建一套最小真实样板：**1 块单页 ESP32-S3 `.eprj3` 工程**（含若干已布线外设如 LED/I2C/按键）+ **1 套可编译 ESP-IDF 固件**（`board_pins.h`）；
   - [ ] 在工程副本上通过 `lceda-pro` CLI 完成一次真实单信号换脚（改网络标号 + 非交互全量更新 PCB）；
   - [ ] 自动化比对修改前后网表与 PCB：证明**旧脚脱网、新脚入网、其余所有端点和无关走线保持一致**；
