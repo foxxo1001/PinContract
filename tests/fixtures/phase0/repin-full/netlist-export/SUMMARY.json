@@ -1,0 +1,328 @@
+{
+ "plan": {
+  "signal": "CHG_LED_A",
+  "donor": "PROG",
+  "oldPin": "R4-2",
+  "otherPin": "D2-1",
+  "newPin": "U1-5",
+  "newPinDes": "U1",
+  "newPinNum": "5",
+  "donorSurvivor": "R3-1",
+  "expect": {
+   "oldPin": [
+    635,
+    960
+   ],
+   "otherPin": [
+    695,
+    960
+   ],
+   "newPin": [
+    495,
+    875
+   ],
+   "donorSurvivor": [
+    440,
+    895
+   ]
+  },
+  "newLine": [
+   [
+    695,
+    960,
+    695,
+    910,
+    495,
+    910,
+    495,
+    875
+   ]
+  ],
+  "labelAnchor": {
+   "x": 600,
+   "y": 910,
+   "rotation": 0
+  },
+  "repairStub": {
+   "line": [
+    [
+     440,
+     895,
+     440,
+     875
+    ]
+   ],
+   "anchor": {
+    "x": 440,
+    "y": 885
+   },
+   "net": "PROG"
+  }
+ },
+ "runDir": "<repo>\\tmp\\runs\\20261207T071154Z-repin-export-netlist",
+ "mode": "export-netlist",
+ "injectFailure": false,
+ "stages": {
+  "doctor": {
+   "endpoint": "JLCEDAPro6364a4ad",
+   "connected": true,
+   "bridgeVersion": "4.1.126.e878aa07",
+   "versionMatch": true,
+   "resultChannel": null
+  },
+  "originalUntouched": {
+   "changed": [],
+   "missing": [],
+   "added": [],
+   "ok": true
+  },
+  "stash": {
+   "LiIon-555-Breathing-Light.eprj3": "fc28328c671eb5b669ddd10f7731301ff0d66022f0f9fda5938b15fdb905cf56",
+   "pcb/PCB2.epcb2": "79078318e4892a6b90881b78896f1f6ffda4b6ca3c698fe820c65c869873362a",
+   "sch/Schematic1/P1.esch2": "1d6672ea7481f6a9ddab49148762ce51f26ced16ee296250341ec6b6115da020",
+   "sch/Schematic1/Schematic1.ecfg": "f7e9fe90f9ca42e5fd5e59c8862479327788ca3df9d0144968c5b276b5f9cf32"
+  },
+  "netlistExport": {
+   "dir": "<repo>\\tmp\\runs\\20261207T071154Z-repin-export-netlist\\exports",
+   "exports": {
+    "sch-JLCEDA.enet": {
+     "apiName": "Schematic.enet",
+     "apiSize": 107502,
+     "textLength": 104657,
+     "wrote": true,
+     "existsViaApi": true,
+     "onDisk": true,
+     "bytes": 107502,
+     "sha256": "759458f642657abe7b66cbd1a24d44be82cf8b88fabe073d28fe4a5fa3d65dec",
+     "head": "{\n    \"version\": \"2.0.0\",\n    \"projectId\": \"ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa\",\n    \"comp",
+     "tail": "equalLengthNetGroup\": {},\n    \"differentialPairGroups\": {}\n}",
+     "ok": true,
+     "reference": {
+      "reference": "<sample>\\exports\\555-Schematic.enet",
+      "exportedLines": 2732,
+      "referenceLines": 2732,
+      "identicalLines": 2731,
+      "differingLines": [
+       {
+        "line": 3,
+        "exported": "\"projectId\": \"ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa\",",
+        "reference": "\"projectId\": \"c054acd9fc48354e430781ac15735522321261a1bdbb653c94f1f169e2822619\","
+       }
+      ],
+      "onlyProjectIdDiffers": true,
+      "ok": true
+     }
+    },
+    "sch-PROTEL2.enet": {
+     "apiName": "Schematic.net",
+     "apiSize": 41976,
+     "textLength": 37338,
+     "wrote": true,
+     "existsViaApi": true,
+     "onDisk": true,
+     "bytes": 41976,
+     "sha256": "b9d5fb2ec6c2e284718a06b639f54f2e2b6584e8f67fe671d85ea32eb3b1f127",
+     "head": "PROTEL NETLIST 2.0\r\n[\r\nDESIGNATOR\r\nJ1\r\nFOOTPRINT\r\nUSB-C-SMD_UJC-HP-3-SMT-TR\r\nPARTTYPE\r\nUJC-HP-3-SMT-TR\r\nDESCRIPTION\r\n连接器",
+     "tail": "-1 KT-0603R-A Passive \r\nR14-2 0603WAF680JT5E-2 Input   \r\n)\r\n",
+     "ok": true
+    },
+    "pcb-JLCEDA.enet": {
+     "apiName": "PCB.enet",
+     "apiSize": 77572,
+     "textLength": 74712,
+     "wrote": true,
+     "existsViaApi": true,
+     "onDisk": true,
+     "bytes": 77572,
+     "sha256": "ea4947f8df62de79d78286532b301ba36f09fb3aa92f0232a347265d36288a20",
+     "head": "{\n  \"version\": \"2.0.0\",\n  \"projectId\": \"ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa\",\n  \"components",
+     "tail": ",\n  \"differentialPair\": {},\n  \"differentialPairGroups\": {}\n}",
+     "ok": true,
+     "reference": {
+      "reference": "<sample>\\exports\\555-PCB.enet",
+      "exportedLines": 2436,
+      "referenceLines": 2436,
+      "identicalLines": 2435,
+      "differingLines": [
+       {
+        "line": 3,
+        "exported": "\"projectId\": \"ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa\",",
+        "reference": "\"projectId\": \"c054acd9fc48354e430781ac15735522321261a1bdbb653c94f1f169e2822619\","
+       }
+      ],
+      "onlyProjectIdDiffers": true,
+      "ok": true
+     }
+    }
+   },
+   "copyPristineBefore": {
+    "diff": {
+     "changed": [],
+     "missing": [],
+     "added": []
+    },
+    "ok": true
+   },
+   "probe": {
+    "projectId": "ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa",
+    "files": {
+     "schJlcEda": {
+      "fileName": "sch-JLCEDA.enet",
+      "api": {
+       "name": "Schematic.enet",
+       "size": 107502,
+       "type": "text/plain",
+       "textLength": 104657,
+       "textUtf8Bytes": 107502,
+       "head": "{\n    \"version\": \"2.0.0\",\n    \"projectId\": \"ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa\",\n    \"comp",
+       "tail": "equalLengthNetGroup\": {},\n    \"differentialPairGroups\": {}\n}"
+      },
+      "wrote": true,
+      "existsViaApi": true
+     },
+     "schProtel2": {
+      "fileName": "sch-PROTEL2.enet",
+      "api": {
+       "name": "Schematic.net",
+       "size": 41976,
+       "type": "text/plain",
+       "textLength": 37338,
+       "textUtf8Bytes": 41976,
+       "head": "PROTEL NETLIST 2.0\r\n[\r\nDESIGNATOR\r\nJ1\r\nFOOTPRINT\r\nUSB-C-SMD_UJC-HP-3-SMT-TR\r\nPARTTYPE\r\nUJC-HP-3-SMT-TR\r\nDESCRIPTION\r\n连接器",
+       "tail": "-1 KT-0603R-A Passive \r\nR14-2 0603WAF680JT5E-2 Input   \r\n)\r\n"
+      },
+      "wrote": true,
+      "existsViaApi": true
+     },
+     "pcbJlcEda": {
+      "fileName": "pcb-JLCEDA.enet",
+      "api": {
+       "name": "PCB.enet",
+       "size": 77572,
+       "type": "",
+       "textLength": 74712,
+       "textUtf8Bytes": 77572,
+       "head": "{\n  \"version\": \"2.0.0\",\n  \"projectId\": \"ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa\",\n  \"components",
+       "tail": ",\n  \"differentialPair\": {},\n  \"differentialPairGroups\": {}\n}"
+      },
+      "wrote": true,
+      "existsViaApi": true
+     }
+    },
+    "schConsistent": {
+     "ok": true,
+     "timeout": false,
+     "startTime": 1796627524671,
+     "endTime": 1796627525210
+    },
+    "protel2": {
+     "inMemoryLength": 37338,
+     "exportedLength": 37338,
+     "fileMatchesInMemory": true,
+     "inMemoryHead": "PROTEL NETLIST 2.0\r\n[\r\nDESIGNATOR\r\nJ1\r\nFOOTPRINT\r\nUSB-C-SMD_"
+    },
+    "erc": [
+     {
+      "type": "warn",
+      "rule": "ATTRMATCHCODE",
+      "primitives": [
+       {
+        "primitiveId": "600accf7cabd564f",
+        "sheet": "8f389c5aa0dbdf8f",
+        "name": "Q1($1I8)"
+       }
+      ]
+     }
+    ],
+    "negativeControl": {
+     "target": "<repo>/tmp/runs/20261207T071154Z-repin-export-netlist/exports/does-not-exist/",
+     "wrote": false,
+     "existsViaApi": false,
+     "ok": true
+    },
+    "drcResult": {
+     "state": "passed",
+     "totalCount": 0,
+     "failedItems": 0,
+     "violations": [],
+     "checkedAt": 1796627534786
+    },
+    "drcDetailed": {
+     "state": "passed",
+     "totalCount": 0,
+     "failedItems": 0,
+     "violations": []
+    },
+    "crossDocumentProbe": {
+     "fetchedWhilePcbActive": "recorded",
+     "apiReturned": false,
+     "threw": "Failed to execute 'readAsDataURL' on 'FileReader': parameter 1 is not of type 'Blob'.",
+     "onDisk": false,
+     "fileOnDisk": false,
+     "fileBytes": null
+    },
+    "edaVersion": "4.1.126"
+   },
+   "protel2MatchesInMemory": {
+    "inMemoryLength": 37338,
+    "exportedLength": 37338,
+    "fileMatchesInMemory": true,
+    "inMemoryHead": "PROTEL NETLIST 2.0\r\n[\r\nDESIGNATOR\r\nJ1\r\nFOOTPRINT\r\nUSB-C-SMD_",
+    "ok": true
+   },
+   "negativeControl": {
+    "target": "<repo>/tmp/runs/20261207T071154Z-repin-export-netlist/exports/does-not-exist/",
+    "wrote": false,
+    "existsViaApi": false,
+    "ok": true
+   },
+   "crossDocumentProbe": {
+    "fetchedWhilePcbActive": "recorded",
+    "apiReturned": false,
+    "threw": "Failed to execute 'readAsDataURL' on 'FileReader': parameter 1 is not of type 'Blob'.",
+    "onDisk": false,
+    "fileOnDisk": false,
+    "fileBytes": null
+   },
+   "nativeChecks": {
+    "file": "native-checks.json",
+    "sha256": "8b995d1724da25153c190608f54ee743b4d8198f3c687b06693b75090cea47de",
+    "ercCount": 1,
+    "drcState": "passed",
+    "drcTotalCount": 0
+   },
+   "repinBaselineNetlist": {
+    "source": "<repo>\\tests\\fixtures\\phase0\\repin-full\\SUMMARY.json",
+    "baselineNetlistSha256": "b9d5fb2ec6c2e284718a06b639f54f2e2b6584e8f67fe671d85ea32eb3b1f127",
+    "exportedNetlistSha256": "b9d5fb2ec6c2e284718a06b639f54f2e2b6584e8f67fe671d85ea32eb3b1f127",
+    "identical": true
+   },
+   "copyPristineAfter": {
+    "diff": {
+     "changed": [],
+     "missing": [],
+     "added": []
+    },
+    "ok": true
+   }
+  },
+  "originalUntouchedFinal": {
+   "changed": [],
+   "missing": [],
+   "added": [],
+   "ok": true
+  },
+  "fixtureOut": {
+   "dir": "<repo>\\tests\\fixtures\\phase0\\repin-full\\netlist-export",
+   "artefacts": [
+    "SUMMARY.md",
+    "SUMMARY.json",
+    "calls.jsonl",
+    "native-checks.json",
+    "sch-JLCEDA.enet",
+    "sch-PROTEL2.enet",
+    "pcb-JLCEDA.enet"
+   ]
+  }
+ }
+}

@@ -48,7 +48,28 @@ sha256sum -c <repo>/tests/fixtures/phase0/555-baseline.sha256
 关键事实：恢复后 4 个工程文件哈希与 `555-baseline.sha256` 逐文件相等（`changed/missing/added` 全空），
 重开工程读回的网表与焊盘网络与基线完全一致，参考样本仍为 15/15 PRISTINE。
 
-## 4. 阅读须知（避免下游误用）
+## 4. `repin-full/netlist-export/` — T0.4 文件级导出证据（`.enet` + 原生检查 JSON）
+
+对应运行 `python scripts/phase0_repin_spike.py --mode export-netlist \
+--fixture-out tests/fixtures/phase0/repin-full/netlist-export`
+（`tmp/runs/20261207T071154Z-repin-export-netlist/`）。
+
+| 文件 | 内容 |
+| :--- | :--- |
+| `sch-JLCEDA.enet` | 原理图网表 · 嘉立创 EDA 专业版格式（107502 B，sha256 `759458f642657abe…`） |
+| `sch-PROTEL2.enet` | 原理图网表 · Protel2 文本格式（41976 B，sha256 `b9d5fb2ec6c2e284…`） |
+| `pcb-JLCEDA.enet` | PCB 网表 · 嘉立创 EDA 专业版格式（77572 B，sha256 `ea4947f8df62de79…`） |
+| `native-checks.json` | 原生检查结果转录：`sch_Drc.check` / `pcb_Drc.getDrcResult()` / `pcb_Drc.checkDetailed` |
+| `SUMMARY.md` / `SUMMARY.json` | 该轮人读结论与机读全量（导出文件哈希、交叉校验、反向对照、零改动断言） |
+| `calls.jsonl` | 该轮 CLI 原始调用记录（doctor / open / invoke / session close） |
+
+关键事实：三个文件均由 `sch_ManufactureData.getNetlistFile` / `pcb_ManufactureData.getNetlistFile`
+经 `sys_FileSystem.saveFileToFileSystem` 实际落盘（`File.size` 与磁盘字节逐一相等，非静默 no-op）；
+`sch-PROTEL2.enet` 的哈希与 `repin-full/SUMMARY.json` 记录的**基线网表哈希完全一致**，
+两份 JLCEDA 格式导出与样本自带交付物 `exports/555-Schematic.enet` / `exports/555-PCB.enet`
+逐行对比**只有 `projectId` 一行不同**（该字段由工程路径派生）；参考样本与临时副本前后均 15/15 PRISTINE。
+
+## 5. 阅读须知（避免下游误用）
 
 1. **日志中的路径已脱敏**：`<repo>` = 仓库根、`<sample>` = 只读参考样本根、`<lceda-pro>` = CLI 可执行文件、
    `<home>` = 采集机用户目录。脱敏只替换路径前缀，不影响任何哈希、坐标、网络名与返回码。
@@ -58,3 +79,12 @@ sha256sum -c <repo>/tests/fixtures/phase0/555-baseline.sha256
    下游若要做「写后哈希」断言，只能断言「与 before 不同」，不能断言等于某个常量。
 3. **本夹具不含工程本体**：样本 `.eprj3` 目录不在仓库内（`AGENTS.md §2` 明确其只作只读参考保留）。
    需要重跑时用 `--sample-dir` 指向本机样本路径。
+4. **`netlist-export/` 的 `.enet` 有“哪一行可断言”的区别**：`sch-PROTEL2.enet` 是纯文本网表、不含路径派生字段，
+   其 SHA-256 可跨运行跨路径断言（本次为 `b9d5fb2ec6c2e284…`，与 `repin-full/SUMMARY.json` 的
+   `baselineNetlistSha256` 相同）；`sch-JLCEDA.enet` / `pcb-JLCEDA.enet` 头部带 `projectId`（由工程所在
+   路径派生），**只能断言“除该行外逐行相同”**，不能断言整文件哈希跨路径相等。
+   `native-checks.json` 的 `pcbDrcResult.checkedAt` 是每次检查的时间戳，所以**它的哈希逐轮不同**，
+   只能断言结构与口径（`state` / `totalCount` / `schematicERC` 条目），不能断言哈希常量。
+5. **落盘可信度**：`saveFileToFileSystem` 的 `true` 不是落盘证据，夹具里的可靠性来自三件事——
+   `File.size` 与磁盘字节逐一相等、`existsPathInFileSystem` 为真、以及**反向对照**（写入不存在目录返回 `false`）。
+   重跑时若只想复现导出、不写夹具目录，去掉 `--fixture-out` 即可。

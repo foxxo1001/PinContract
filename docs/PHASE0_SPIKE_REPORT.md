@@ -12,6 +12,7 @@
 - **`AGENTS.md §4.1.4` 五条硬验收判据逐条满足**（见第 5 节），其中「其余端点与无关走线保持一致」是 102 个焊盘里**只有 2 个**发生变化。
 - **`pcb_Net.setNetlist` 不是设计同步入口**：它返回 `true` 却零改动。真正的入口是 `pcb_Document.importChanges(undefined, true)` + `pcb_Document.save()`。
 - **换脚不是一次属性写入**：受本 EDA 数据结构与合并行为限制，必须「摘脚 → 改导线 → 改网络标号 → 修对端」四步（第 3、10 节）。
+- **`.enet` 与原生检查 JSON 已做成文件级导出**：`sch_ManufactureData.getNetlistFile` / `pcb_ManufactureData.getNetlistFile` 在 headless 下可用，配合 `sys_FileSystem.saveFileToFileSystem` 真正落盘；导出的 Protel2 网表文件 SHA-256 与换脚判据所用基线网表**逐字节相同**（第 1.1 节）。
 - **`importChanges` 只同步焊盘网络归属，不删旧走线、不重新布线**，因此换脚后 DRC 必然新增，必须由上层明确「预期/非预期」分类（第 6 节）。
 
 ## 1. 环境与范围
@@ -37,6 +38,72 @@
 新导线路径经过程序化碰撞校验（见附录 A）：**与 99 个引脚、48 条既有导线的所有线段均无交点**，
 既不会误连到别的脚，也不会被 EDA 吸附合并。
 
+### 1.1 T0.4 文件级导出链路：`.enet` + 原生检查 JSON（2026-12-07 实测）
+
+T0.4 的验收证据要求「在临时副本导出 `.enet` 与原生检查 JSON」。本报告此前的证据只有**内存里的**网表字符串
+（`sch_Netlist.getNetlist`）与 ERC/DRC 对象，缺「文件」这一半；本节补上实测，链路与证据如下。
+
+**链路**（全部 headless，零可见窗口）：
+
+```text
+eda.sch_ManufactureData.getNetlistFile(name, ESYS_NetlistType.JLCEDA_PRO) -> File
+eda.sch_ManufactureData.getNetlistFile(name, ESYS_NetlistType.PROTEL2)    -> File
+eda.pcb_ManufactureData.getNetlistFile(name, ESYS_NetlistType.JLCEDA_PRO) -> File
+eda.sys_FileSystem.saveFileToFileSystem("<绝对目录>/", File, "<文件名>") -> boolean
+```
+
+复现：
+
+```bash
+python scripts/phase0_repin_spike.py --mode export-netlist \
+    --sample-dir <path/to>/LiIon-555-Breathing-Light
+```
+
+导出的三个文件（夹具见 [`tests/fixtures/phase0/repin-full/netlist-export/`](../tests/fixtures/phase0/repin-full/netlist-export/)）：
+
+| 文件 | API | API 自带名 | `File.size` | 磁盘字节 | 磁盘 SHA-256 |
+| :--- | :--- | :--- | ---: | ---: | :--- |
+| `sch-JLCEDA.enet` | `sch_ManufactureData.getNetlistFile` | `Schematic.enet` | 107502 | 107502 | `759458f642657abe…` |
+| `sch-PROTEL2.enet` | `sch_ManufactureData.getNetlistFile` | `Schematic.net` | 41976 | 41976 | `b9d5fb2ec6c2e284…` |
+| `pcb-JLCEDA.enet` | `pcb_ManufactureData.getNetlistFile` | `PCB.enet` | 77572 | 77572 | `ea4947f8df62de79…` |
+
+**这确实不是静默 no-op（与坑 1 相反的结论，且已做反向对照）**：
+
+| 检查 | 结果 |
+| :--- | :--- |
+| `saveFileToFileSystem` 返回值 | `true`（3/3） |
+| `File.size` vs 磁盘字节 | 3/3 相等，差 0 字节 |
+| `existsPathInFileSystem(写入路径)` | `true`（3/3）；对不存在的路径返回 `false` |
+| **反向对照**：写入不存在的目录 | 返回 `false`、`existsPathInFileSystem` 返回 `false` → 失败会被如实上报 |
+
+**内容正确性三重交叉校验**：
+
+1. `sch-PROTEL2.enet` 的文件文本与同一会话内 `sch_Netlist.getNetlist(PROTEL2)` **逐字符相等**（37338 字符）。
+2. 该文件的 SHA-256 `b9d5fb2ec6c2e284…` 与换脚夹具记录的**基线网表哈希**（
+   [`repin-full/SUMMARY.json`](../tests/fixtures/phase0/repin-full/SUMMARY.json) 的
+   `stages.rollbackVerify.baselineNetlistSha256`）**完全相同** —— 导出的就是换脚判据依据的同一份设计。
+3. 两份 JLCEDA 格式导出与样本自带交付物逐行对比：`sch-JLCEDA.enet` 与
+   `<sample>/exports/555-Schematic.enet` 2731/2732 行相同、`pcb-JLCEDA.enet` 与
+   `<sample>/exports/555-PCB.enet` 2435/2436 行相同，**唯一不同的那行是 `projectId`**
+   （该字段由工程所在路径派生，副本路径与样本原路径不同，属预期差异）。
+
+**原生检查 JSON**：`native-checks.json` 由 `sch_Drc.check(true,false,true)` + `pcb_Drc.checkDetailed`
++ `pcb_Drc.getDrcResult()` 的结果转录，内容为 ERC 1 条 `warn / ATTRMATCHCODE`（`Q1($1I8)`，改动前即存在）、
+DRC `passed` / 0 条 —— 与样本自带交付的 `<sample>/exports/555-Native-Checks.json`
+记录（`pcbDRC: []`、`nativeDrcDetails.state: passed`、同一条 `ATTRMATCHCODE`）一致。
+
+**零改动**：导出前后临时副本 15/15 文件哈希均等于基线，只读参考样本开工与收工均 PRISTINE（15/15），
+导出产物只落在 `tmp/runs/<时间戳>/exports/`（及显式 `--fixture-out` 指定的夹具目录）。
+
+**调用约束（实测，非 no-op 坑）**：
+
+| 观测 | 结论 |
+| :--- | :--- |
+| `sys_FileSystem.saveFile(File)` 自带 `notRecommendedFor: cli`「会弹保存对话框」 | CLI 下**不可用**，必须走 `saveFileToFileSystem(uri, File, fileName)`；`uri` 以 `/` 结尾才被识别为目录 |
+| `sys_FileSystem.readFileFromFileSystem` 能读工程自身的 `.eprj3`，但对**本会话刚写入仓库 tmp 目录**的文件返回 `undefined` | 读回校验受客户端路径白名单限制，**落盘证明只能由驱动侧对文件取哈希**（与 `pcb_Document.save()` 同一条规矩） |
+| `sch_ManufactureData.getNetlistFile` 在 **PCB 文档为 active** 时取到的 File，交给 `saveFileToFileSystem` 会抛 `EXECUTION_ERROR: Failed to execute 'readAsDataURL' on 'FileReader': parameter 1 is not of type 'Blob'`；同一调用在原理图 active 时正常 | **必须在目标文档为 active 时取网表并立刻落盘**，不要攒到最后批量导出（`--mode export-netlist` 已按此顺序写入并保留反向对照记录） |
+| `pcb_Drc.getDrcResult()` 只回放「最近一次检查」；在 `checkDetailed` **之前**调用得到 `state: "notChecked"` | 先 `checkDetailed` 再 `getDrcResult`，并对 `notChecked` 显式抛错 |
+
 ## 2. 怎么复现
 
 ```bash
@@ -50,6 +117,11 @@ python scripts/phase0_repin_spike.py --mode full --inject-failure \
 
 # 只把工作副本恢复成基线并校验（不动 EDA）
 python scripts/phase0_repin_spike.py --mode rollback-only
+
+# T0.4 文件级导出：`.enet` 网表文件 + 原生检查 JSON（只产出物到 tmp/，不动工程）
+python scripts/phase0_repin_spike.py --mode export-netlist \
+    --sample-dir <path/to>/LiIon-555-Breathing-Light \
+    --fixture-out tests/fixtures/phase0/repin-full/netlist-export   # 可选：发布到夹具目录
 ```
 
 - **依赖**：Python 3.11+ 标准库即可，无第三方包；`lceda-pro` 由 `--lceda-bin` / `$LCEDA_PRO_BIN` / `PATH` 三级解析（**不写死路径**）。
@@ -182,6 +254,8 @@ python scripts/phase0_repin_spike.py --mode full --inject-failure
 ## 10. 七条实测坑（Phase 0 结论固化）
 
 > 这七条是上层 `remap` 实现必须吸收的前提，请勿再踩第二次。
+> 导出链路另有一条**已实测、但不属于“坑”**的调用约束（`getNetlistFile` 必须在目标文档为 active 时调用，
+> 否则 `saveFileToFileSystem` 会抛 `FileReader` 类型错），见第 1.1 节末尾的「调用约束」表。
 
 | # | 坑 | 实测现象 | 正确做法 |
 | :-: | :--- | :--- | :--- |
@@ -245,6 +319,18 @@ eda.pcb_Document.getRatlines({limit <= 1000, cursor?, net?})      -> {items: IPC
 eda.pcb_PrimitiveComponent.getAll() / .getAllPinsByPrimitiveId(id) -> 器件 / 焊盘（含 getState_Net）
 eda.pcb_Net.setNetlist(ESYS_NetlistType, netlist)                 -> boolean（实测 no-op，勿用）
 eda.pcb_Drc.checkDetailed({includeGroups:true})                   -> {state, totalCount, failedItems, violations[], groups[]}
+eda.pcb_Drc.getDrcResult()                                        -> {state, totalCount, failedItems, violations[], checkedAt}
+                                                                     // 只回放最近一次检查；未检查过时为 state:"notChecked"
+
+// 文件级导出（T0.4，第 1.1 节）
+eda.sch_ManufactureData.getNetlistFile(fileName?, netlistType?)    -> File | undefined
+eda.pcb_ManufactureData.getNetlistFile(fileName?, netlistType?)    -> File | undefined
+                                                                     // JLCEDA_PRO -> *.enet，PROTEL2 -> *.net（File.name）
+eda.sys_FileSystem.saveFileToFileSystem(uri, fileData, fileName?)  -> boolean（uri 结尾带 / 视为目录；失败返回 false）
+eda.sys_FileSystem.existsPathInFileSystem(uri)                     -> boolean
+eda.sys_FileSystem.readFileFromFileSystem(uri)                     -> File | undefined（受客户端路径白名单限制）
+eda.sys_FileSystem.saveFile(fileData, fileName?)                   -> 交互式保存对话框（CLI 不可用）
+eda.sys_Environment.getEditorCurrentVersion()                      -> string（4.1.126.e878aa07）
 ```
 
 统一返回包络：`{ok: true, value} | {ok: false, error: {code, message, cause}}`；
@@ -256,6 +342,7 @@ eda.pcb_Drc.checkDetailed({includeGroups:true})                   -> {state, tot
 | :--- | :--- |
 | [`tests/fixtures/phase0/555-baseline.sha256`](../tests/fixtures/phase0/555-baseline.sha256) | 参考样本 15 个文件的原件基线（哈希轨道 B，相对路径，`sha256sum -c` 可直接校验） |
 | [`tests/fixtures/phase0/repin-full/`](../tests/fixtures/phase0/repin-full/) | 成功换脚一轮的 `SUMMARY.md` / `SUMMARY.json` / `calls.jsonl`（15 条 CLI 原始调用） |
+| [`tests/fixtures/phase0/repin-full/netlist-export/`](../tests/fixtures/phase0/repin-full/netlist-export/) | T0.4 文件级导出证据：三个 `.enet` 导出原件 + `native-checks.json`（ERC/DRC 原生结果）+ 该轮 `SUMMARY.md` / `SUMMARY.json` / `calls.jsonl` |
 | [`tests/fixtures/phase0/repin-inject/`](../tests/fixtures/phase0/repin-inject/) | 故障注入 + 原子回滚一轮的同套证据 |
 | [`tests/fixtures/phase0/README.md`](../tests/fixtures/phase0/README.md) | 夹具阅读须知（脱敏约定、哈希轨道、哪些值可断言） |
 

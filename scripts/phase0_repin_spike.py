@@ -29,6 +29,13 @@ HOW TO RUN
     # only put the working copy back to the pristine baseline and verify it
     python scripts/phase0_repin_spike.py --mode rollback-only
 
+    # T0.4: file-level .enet export + native check JSON (add --fixture-out to
+    # also publish the artefacts into tests/fixtures/; nothing outside tmp/ is
+    # written without that flag)
+    python scripts/phase0_repin_spike.py --mode export-netlist \
+        --sample-dir <path/to>/LiIon-555-Breathing-Light \
+        --fixture-out tests/fixtures/phase0/repin-full/netlist-export
+
 `--sample-dir` defaults to $PINCONTRACT_555_SAMPLE_DIR, then <repo>/LiIon-555-Breathing-Light.
 `--lceda-bin` defaults to $LCEDA_PRO_BIN, then `lceda-pro` on PATH. No path is
 hardcoded (AGENTS.md §4.3.3 / docs/INTERFACES.md §5.1.1).
@@ -39,7 +46,9 @@ Nothing is installed, nothing is downloaded.
 
 WRITE SCOPE
 -----------
-Only `scripts/` (this file + scripts/phase0_spikes/*.js) and `tmp/` are written.
+Only `scripts/` (this file + scripts/phase0_spikes/*.js) and `tmp/` are written;
+the single exception is `--mode export-netlist --fixture-out <dir>`, which copies
+the exported artefacts into that directory on request (default: off).
 The working copy lives in `tmp/555-spike/LiIon-555-Breathing-Light/`; the
 reference sample (default `<repo>/LiIon-555-Breathing-Light`, override with
 `--sample-dir` / `$PINCONTRACT_555_SAMPLE_DIR`) is hash-verified at the start and at the
@@ -110,9 +119,17 @@ def redact(text):
              (str(ORIGINAL), "<sample>"),
              (LEDA, "<lceda-pro>")]
     out = text
+    # Both separator styles: the EDA file API is handed forward-slash paths, so a
+    # Windows path can appear either way in the evidence.
+    values = []
     for value, placeholder in pairs:
         if not value or len(value) < 3:
             continue
+        values.append((value, placeholder))
+        forward = value.replace("\\", "/")
+        if forward != value:
+            values.append((forward, placeholder))
+    for value, placeholder in values:
         for depth in (3, 2, 1):          # nested JSON escaping levels
             lit = value.replace("\\", "\\" * (2 ** (depth - 1)))
             out = out.replace(lit, placeholder)
@@ -405,6 +422,245 @@ def judge(before, after):
 
 
 # --------------------------------------------------------------------------- #
+# file-level export (T0.4) · .enet files + native check JSON
+# --------------------------------------------------------------------------- #
+# The `.enet` files this probe produces. Names are stable so the fixture is
+# byte-comparable between runs of the same design.
+ENET_FILES = ("sch-JLCEDA.enet", "sch-PROTEL2.enet", "pcb-JLCEDA.enet")
+# The reference sample ships its own delivered exports; a correct file-level
+# export must reproduce them line for line, apart from the path-derived
+# projectId. Being able to say that is what turns "a file appeared" into
+# "the right file appeared".
+ENET_REFERENCE = {
+    "sch-JLCEDA.enet": "exports/555-Schematic.enet",
+    "pcb-JLCEDA.enet": "exports/555-PCB.enet",
+}
+NETLIST_EXPORT_DIRNAME = "exports"
+# Artefacts a T0.4 run publishes into the evidence fixture directory.
+FIXTURE_ARTEFACTS = ("SUMMARY.md", "SUMMARY.json", "calls.jsonl", "native-checks.json") \
+    + ENET_FILES
+# The committed 换脚 fixture records the baseline netlist hash; the export must
+# reproduce that same netlist, so its hash is read back from there.
+REPIN_FIXTURE_SUMMARY = ROOT / "tests" / "fixtures" / "phase0" / "repin-full" / "SUMMARY.json"
+
+
+def uri_dir(path):
+    """Absolute directory in the form the EDA file API expects (forward slashes,
+    trailing separator) — the trailing separator makes it a folder, so `fileName`
+    decides the final name."""
+    return str(Path(path).resolve()).replace("\\", "/").rstrip("/") + "/"
+
+
+def baseline_netlist_from_repin_fixture():
+    """The netlist SHA-256 the committed 换脚 fixture judged against, if present.
+
+    Cross-artefact check: the file-level export has to reproduce exactly the
+    netlist the verdict was based on, of which only its hash is committed.
+    """
+    p = REPIN_FIXTURE_SUMMARY
+    if not p.exists():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return ((data.get("stages") or {}).get("rollbackVerify") or {}).get("baselineNetlistSha256")
+
+
+def compare_enet(exported, reference):
+    """Line-compare an exported .enet with a reference export of the same design."""
+    a = exported.read_text(encoding="utf-8").splitlines()
+    b = reference.read_text(encoding="utf-8").splitlines()
+    diff = [(i, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    only_project_id = all('"projectId"' in x and '"projectId"' in y for _i, x, y in diff)
+    return {
+        "reference": redact(str(reference)),
+        "exportedLines": len(a), "referenceLines": len(b),
+        "identicalLines": len(a) - len(diff),
+        "differingLines": [{"line": i + 1, "exported": x.strip(), "reference": y.strip()}
+                           for i, x, y in diff],
+        "onlyProjectIdDiffers": only_project_id,
+        "ok": len(a) == len(b) and only_project_id,
+    }
+
+
+def export_netlist(run, result, baseline, args):
+    """T0.4 evidence chain: file-level `.enet` export + native check JSON, headless,
+    on a temporary copy of the read-only reference sample.
+
+    The API's `true` is not proof the bytes landed (same rule as
+    `pcb_Document.save()`, pitfall 1), so every artefact is hashed on disk, its
+    byte size is compared with the API's `File.size`, and a negative control
+    proves the write API really reports failure instead of silently no-oping.
+    """
+    run.log("\n[1] file-level export: .enet + native check JSON (headless)")
+    out_dir = run.dir / NETLIST_EXPORT_DIRNAME
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bad_dir = out_dir / "does-not-exist"          # never created: negative control
+    stage = {"dir": redact(str(out_dir)), "exports": {}}
+    result["stages"]["netlistExport"] = stage
+
+    before = tree_hashes(COPY)
+    bd = diff_hashes(before, baseline)
+    stage["copyPristineBefore"] = {"diff": bd, "ok": not any(bd.values())}
+    if any(bd.values()):
+        raise RuntimeError("working copy is not the pristine baseline before the export: "
+                           + json.dumps(bd))
+
+    session = open_headless(run, "export")
+    try:
+        exp = invoke(run, session, "export-netlist", "export_netlist.js",
+                     {"uri": uri_dir(out_dir), "badDir": uri_dir(bad_dir)}, timeout=1200)
+    finally:
+        close_session(run, session, "export")
+    stage["probe"] = exp
+    ok = True
+
+    # ---- on-disk proof ---------------------------------------------------- #
+    run.log("  artefacts on disk:")
+    for rec in (exp.get("files") or {}).values():
+        name = rec.get("fileName")
+        api = rec.get("api") or {}
+        path = out_dir / name
+        exists = path.exists()
+        size = path.stat().st_size if exists else None
+        entry = {
+            "apiName": api.get("name"), "apiSize": api.get("size"),
+            "textLength": api.get("textLength"),
+            "wrote": rec.get("wrote"), "existsViaApi": rec.get("existsViaApi"),
+            "onDisk": exists, "bytes": size,
+            "sha256": sha256_file(path) if exists else None,
+            "head": api.get("head"), "tail": api.get("tail"),
+        }
+        entry["ok"] = bool(exists and rec.get("wrote") is True
+                           and rec.get("existsViaApi") is True
+                           and size == api.get("size"))
+        stage["exports"][name] = entry
+        ok = ok and entry["ok"]
+        run.log(f"    {name}: {size} B  sha256={(entry['sha256'] or '')[:16]}  "
+                f"wrote={rec.get('wrote')} exists={rec.get('existsViaApi')} ok={entry['ok']}")
+    missing = [n for n in ENET_FILES if n not in stage["exports"]]
+    if missing:
+        run.log(f"    MISSING artefacts: {missing}")
+        ok = False
+
+    # ---- the exported text must equal what the read API hands back --------- #
+    protel = exp.get("protel2") or {}
+    stage["protel2MatchesInMemory"] = {
+        **protel, "ok": protel.get("fileMatchesInMemory") is True}
+    ok = ok and stage["protel2MatchesInMemory"]["ok"]
+
+    # ---- negative control: the writer must not silently no-op -------------- #
+    nc = exp.get("negativeControl") or {}
+    nc_ok = nc.get("wrote") is not True and nc.get("existsViaApi") is not True
+    stage["negativeControl"] = {**nc, "ok": nc_ok}
+    ok = ok and nc_ok
+    run.log(f"  negative control (write into a missing directory): "
+            f"wrote={nc.get('wrote')} threw={nc.get('threw')!r} "
+            f"exists={nc.get('existsViaApi')} ok={nc_ok}")
+
+    # informational: where the netlist export has to be requested -----------------
+    xdoc = exp.get("crossDocumentProbe") or {}
+    if xdoc:
+        xdoc["fileOnDisk"] = (out_dir / "cross-document-probe.txt").exists()
+        xdoc["fileBytes"] = ((out_dir / "cross-document-probe.txt").stat().st_size
+                             if xdoc["fileOnDisk"] else None)
+        stage["crossDocumentProbe"] = xdoc
+        run.log(f"  cross-document probe (sch netlist requested while PCB active): "
+                f"threw={xdoc.get('threw')!r} saved={xdoc.get('saved')} "
+                f"fileOnDisk={xdoc['fileOnDisk']}")
+
+    # ---- the export must reproduce the sample's own delivered exports ------ #
+    for name, rel in ENET_REFERENCE.items():
+        entry = stage["exports"].get(name)
+        if entry is None:                      # the artefact itself is missing; already failed above
+            continue
+        ref = ORIGINAL / rel
+        if not ref.exists() or not (out_dir / name).exists():
+            entry["reference"] = {"skipped": redact(str(ref)) + " not available"}
+            continue
+        cmp = compare_enet(out_dir / name, ref)
+        entry["reference"] = cmp
+        ok = ok and cmp["ok"]
+        run.log(f"    {name} vs {rel}: {cmp['identicalLines']} identical lines, "
+                f"onlyProjectIdDiffers={cmp['onlyProjectIdDiffers']}")
+
+    # ---- native check JSON ------------------------------------------------ #
+    native = {
+        "edaVersion": (result["stages"].get("doctor") or {}).get("bridgeVersion"),
+        "projectId": exp.get("projectId"),
+        "sources": ["sch_Drc.check(true, false, true)",
+                    "pcb_Drc.getDrcResult()",
+                    "pcb_Drc.checkDetailed({includeGroups: true})"],
+        "schematicERC": exp.get("erc"),
+        "pcbDrcResult": exp.get("drcResult"),
+        "pcbDrcDetailed": exp.get("drcDetailed"),
+        "netlistFiles": {n: {"sha256": v.get("sha256"), "bytes": v.get("bytes")}
+                         for n, v in stage["exports"].items()},
+    }
+    (out_dir / "native-checks.json").write_text(
+        redact(json.dumps(native, ensure_ascii=False, indent=1)), encoding="utf-8")
+    stage["nativeChecks"] = {
+        "file": "native-checks.json",
+        "sha256": sha256_file(out_dir / "native-checks.json"),
+        "ercCount": len(exp.get("erc") or []),
+        "drcState": (exp.get("drcResult") or {}).get("state"),
+        "drcTotalCount": (exp.get("drcResult") or {}).get("totalCount"),
+    }
+
+    # ---- the exported netlist must be the one the re-pin fixture judged ----- #
+    ref = baseline_netlist_from_repin_fixture()
+    exported = (stage["exports"].get("sch-PROTEL2.enet") or {}).get("sha256")
+    if ref and exported:
+        same = ref == exported
+        stage["repinBaselineNetlist"] = {
+            "source": redact(str(REPIN_FIXTURE_SUMMARY)),
+            "baselineNetlistSha256": ref,
+            "exportedNetlistSha256": exported,
+            "identical": same,
+        }
+        ok = ok and same
+        run.log(f"  exported PROTEL2 netlist sha256 == the re-pin fixture's baseline netlist: {same}")
+
+    # ---- nothing may have moved ------------------------------------------- #
+    after = tree_hashes(COPY)
+    ad = diff_hashes(after, baseline)
+    stage["copyPristineAfter"] = {"diff": ad, "ok": not any(ad.values())}
+    run.log(f"  working copy after the export: "
+            f"{'PRISTINE' if not any(ad.values()) else json.dumps(ad)}")
+    ok = ok and not any(ad.values())
+
+    orig2 = tree_hashes(ORIGINAL)
+    od2 = diff_hashes(orig2, baseline)
+    result["stages"]["originalUntouchedFinal"] = {**od2, "ok": not any(od2.values())}
+    run.log(f"  reference sample after the export: "
+            f"{'PRISTINE' if not any(od2.values()) else json.dumps(od2)}")
+    ok = ok and not any(od2.values())
+
+    if args.fixture_out:
+        result["stages"]["fixtureOut"] = {"dir": redact(str(Path(args.fixture_out).resolve())),
+                                          "artefacts": list(FIXTURE_ARTEFACTS)}
+    code = finish(run, result, ok)
+    if args.fixture_out:
+        pub = publish_fixture(run, out_dir, Path(args.fixture_out))
+        run.log(f"fixture published to {pub['dir']}: {len(pub['files'])} files")
+    return code
+
+
+def publish_fixture(run, out_dir, dest):
+    """Copy this run's artefacts into the evidence fixture directory."""
+    dest.mkdir(parents=True, exist_ok=True)
+    copied = {}
+    for name in FIXTURE_ARTEFACTS:
+        src = (out_dir / name) if ((out_dir / name).exists()) else (run.dir / name)
+        if not src.exists():
+            raise RuntimeError(f"fixture artefact missing from the run: {name}")
+        shutil.copy2(src, dest / name)
+        copied[name] = sha256_file(dest / name)
+    return {"dir": redact(str(dest)), "files": copied}
+
+
+# --------------------------------------------------------------------------- #
 # main flow
 # --------------------------------------------------------------------------- #
 def resolve_lceda(explicit=None):
@@ -438,10 +694,95 @@ def resolve_sample(explicit=None):
     return path.resolve()
 
 
+def render_export_md(result, ok):
+    """Human-readable SUMMARY for --mode export-netlist (T0.4 evidence)."""
+    st = result.get("stages") or {}
+    stage = st.get("netlistExport") or {}
+    exports = stage.get("exports") or {}
+    title = "PASS" if ok else "FAIL"
+    L = [f"# Phase 0 T0.4 file-level export — {title}", ""]
+    if result.get("error"):
+        L += [f"**Aborted:** `{result['error']}`", ""]
+    L += [
+        "- what: 在只读参考样本的临时副本上，headless 导出 `.enet` 网表文件与原生检查 JSON",
+        f"- run dir: `{result.get('runDir')}`",
+        f"- export dir: `{stage.get('dir')}`",
+        f"- fixture out: `{(st.get('fixtureOut') or {}).get('dir') or '(none)'}`",
+        (f"- lceda-pro: `{(st.get('doctor') or {}).get('bridgeVersion')}` "
+         f"(connected={(st.get('doctor') or {}).get('connected')}, "
+         f"versionMatch={(st.get('doctor') or {}).get('versionMatch')})"),
+        "",
+        "## 导出的文件", "",
+        "| 文件 | API 名称 | API size | 磁盘字节 | sha256 | wrote | exists | ok |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for name, e in exports.items():
+        L.append(f"| `{name}` | `{e.get('apiName')}` | {e.get('apiSize')} | {e.get('bytes')} | "
+                 f"`{(e.get('sha256') or '')[:16]}` | `{e.get('wrote')}` | "
+                 f"`{e.get('existsViaApi')}` | **{e.get('ok')}** |")
+    L.append("")
+
+    pm = stage.get("protel2MatchesInMemory") or {}
+    if pm:
+        L += ["## 文件级导出的内容校验", "",
+              (f"- `sch-PROTEL2.enet` 与内存 `sch_Netlist.getNetlist(PROTEL2)` "
+               f"**逐字符相等 = {pm.get('fileMatchesInMemory')}** "
+               f"({pm.get('exportedLength')} chars / in-memory {pm.get('inMemoryLength')})"),
+              ""]
+    for name, e in exports.items():
+        ref = e.get("reference")
+        if not ref or "skipped" in ref:
+            continue
+        L += [(f"- `{name}` vs 样本自带交付物 `{ref.get('reference')}`: "
+               f"{ref.get('identicalLines')}/{ref.get('exportedLines')} 行逐字符相同、"
+               f"{len(ref.get('differingLines') or [])} 行不同，"
+               f"**仅 projectId 不同 = {ref.get('onlyProjectIdDiffers')}**")]
+    rb = stage.get("repinBaselineNetlist") or {}
+    if rb:
+        L += [(f"- `sch-PROTEL2.enet` 的文件 SHA-256 与换脚夹具记录的基线网表 "
+               f"`{(rb.get('baselineNetlistSha256') or '')[:16]}` "
+               f"**完全相同 = {rb.get('identical')}** "
+               f"→ 文件级导出的就是同一个基线设计")]
+    if any(e.get("reference") for e in exports.values()) or rb:
+        L.append("")
+
+    nc = stage.get("negativeControl") or {}
+    if nc:
+        L += ["## Negative control（证明写入 API 不是静默 no-op）", "",
+              (f"- 写入不存在的目录 `{nc.get('target')}` → `saveFileToFileSystem` 返回 "
+               f"`{nc.get('wrote')}` / 抛错 `{nc.get('threw')}`，`existsPathInFileSystem` 返回 "
+               f"`{nc.get('existsViaApi')}` → **{nc.get('ok')}**"), ""]
+
+    nch = stage.get("nativeChecks") or {}
+    if nch:
+        L += ["## 原生检查 JSON", "",
+              (f"- `native-checks.json` sha256 `{(nch.get('sha256') or '')[:16]}`；"
+               f"ERC 条数 {nch.get('ercCount')}，DRC `{nch.get('drcState')}` "
+               f"（{nch.get('drcTotalCount')} 条）"), ""]
+    for e in (stage.get("probe") or {}).get("erc") or []:
+        names = ", ".join("`%s`" % (pr.get("name") or pr.get("primitiveId"))
+                          for pr in (e.get("primitives") or []))
+        L.append(f"- `{e.get('type')}` / `{e.get('rule')}`: {names}")
+    L.append("")
+
+    cb = stage.get("copyPristineBefore") or {}
+    ca = stage.get("copyPristineAfter") or {}
+    ot = st.get("originalUntouched") or {}
+    otf = st.get("originalUntouchedFinal") or {}
+    L += ["## 零写入与零改动", "",
+          f"- 临时副本导出前即基线：**{cb.get('ok')}**",
+          f"- 临时副本导出后仍为基线：**{ca.get('ok')}** `{json.dumps(ca.get('diff'))}`",
+          f"- 参考样本开工前 PRISTINE：**{ot.get('ok')}**",
+          f"- 参考样本收工后 PRISTINE：**{otf.get('ok')}** `{json.dumps(otf.get('changed'))}`",
+          ""]
+    return "\n".join(L)
+
+
 def main():
     global LEDA, ORIGINAL
     ap = argparse.ArgumentParser(description="Phase 0 single-signal re-pin spike")
-    ap.add_argument("--mode", choices=["full", "rollback-only"], default="full")
+    ap.add_argument("--mode", choices=["full", "rollback-only", "export-netlist"], default="full",
+                    help="full | rollback-only | export-netlist (T0.4 file-level .enet export)")
     ap.add_argument("--lceda-bin", default=None,
                     help="lceda-pro executable (default: $LCEDA_PRO_BIN, then PATH)")
     ap.add_argument("--sample-dir", default=None,
@@ -449,9 +790,14 @@ def main():
                          "(default: $PINCONTRACT_555_SAMPLE_DIR, then <repo>/LiIon-555-Breathing-Light)")
     ap.add_argument("--inject-failure", action="store_true",
                     help="fail right after the schematic write, to demonstrate the atomic rollback")
+    ap.add_argument("--fixture-out", default=None,
+                    help="with --mode export-netlist: copy the run artefacts into this "
+                         "evidence fixture directory (default: write only under tmp/)")
     ap.add_argument("--keep-session", action="store_true",
                     help="leave the final headless session open (default: close it)")
     args = ap.parse_args()
+    if args.fixture_out and args.mode != "export-netlist":
+        raise SystemExit("--fixture-out only applies to --mode export-netlist")
     LEDA = resolve_lceda(args.lceda_bin)
     ORIGINAL = resolve_sample(args.sample_dir)
 
@@ -470,6 +816,7 @@ def main():
         # ---------------- stage 0: preflight ------------------------------ #
         run.log("\n[0] preflight")
         doc = cli(run, "doctor", ["doctor"])
+        result["stages"]["doctor"] = doc["value"]
         run.log(f"  doctor: connected={doc['value']['connected']} bridge={doc['value']['bridgeVersion']}")
         if not doc["value"]["connected"]:
             raise RuntimeError("lceda-pro bridge not connected")
@@ -504,6 +851,8 @@ def main():
             restore_files_from(run, ORIGINAL)
         # One stash source: the original project, hash-verified pristine above.
         result["stages"]["stash"] = stash_from_original(run)
+        if args.mode == "export-netlist":
+            return export_netlist(run, result, baseline, args)
 
         # ---------------- stage 1: baseline read -------------------------- #
         run.log("\n[1] open headless + read baseline")
@@ -758,6 +1107,8 @@ def finish(run, result, ok):
 
 
 def render_md(result, ok):
+    if result.get("mode") == "export-netlist":
+        return render_export_md(result, ok)
     j = (result.get("stages") or {}).get("judgment") or {}
     st = result.get("stages") or {}
     p = result["plan"]
