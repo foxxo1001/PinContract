@@ -161,9 +161,9 @@ stateDiagram-v2
 ### 5.2 工作流 B · 硬件单边变更同步固件（`pincontract sync`）
 1. 复用审计链路识别全部 `HW_ONLY_CHANGED`、`BOTH_CONVERGED`、`CONFLICT_DIVERGED` 与 `ORPHAN_HW`/`ORPHAN_FW` 信号（孤立信号记录告警并跳过写入）。
 2. 按 [INTERFACES.md §2.2](./INTERFACES.md) 优先级执行阻断判定：`Exit 4`（任一新脚命中 P0 硬拦截） > `Exit 3`（存在未 `--resolve` 的双边异值冲突） > `Exit 5`（任一新脚触发 `CLARIFY` 需人工确认）；任一阻断命中即整批零写入。
-3. 若用户经 `--resolve` 对冲突选择 `use_fw_remap` 或 `set_pin:GPIOx`，`sync` 不直接改板，而是调用同一计划生成器落盘带 `plan_id` 的委托计划，由用户通过 `pincontract remap --apply --confirm --plan-id <id>` 统一确认执行。
-4. 对合法待同步信号生成最小侵入 `board_pins.h` Unified Diff；未传 `--apply --confirm` 时止步 Dry-Run（Exit 0，零写入）。
-5. 确认后：`建立原子快照` → `应用头文件补丁` → `在隔离目录执行固件编译/语法验证` → `复核 HW == FW` → `更新 pin_contract.yaml（含新语义哈希与时间戳）`；任一步骤失败触发原子回滚（验签通过 Exit 6，验签失败 Exit 7）。
+3. 对合法待同步信号生成最小侵入 `board_pins.h` Unified Diff；未传 `--apply --confirm` 时止步 Dry-Run（Exit 0，零写入）。Dry-Run 下若仅含反向裁决（无待写盘的固件/基线变更）则直接产出委托计划至受保护树外的计划缓存目录；若同时存在待写盘的固件/基线变更则 Dry-Run 仅标记 `DELEGATE_REMAP`、不预先生成易过期计划。
+4. 确认后先提交同批次全部合法固件与基线变更：`建立原子快照` → `应用头文件补丁` → `在隔离目录执行固件编译/语法验证` → `复核 HW == FW` → `更新 pin_contract.yaml（含新语义哈希与时间戳）` → `事务 COMMITTED`；任一步骤失败触发原子回滚（验签通过 Exit 6，验签失败 Exit 7，且不生成任何委托计划）。
+5. 当同批次含 `--resolve <id>=use_fw_remap|set_pin:GPIOx` 且步骤 4 全部提交成功后，**重新采集提交后的最新受保护制品原始字节哈希**，再调用统一计划生成器将带新 `plan_id` 的委托计划写入受保护树外的独立缓存目录（§5.4），由用户通过 `pincontract remap --apply --confirm --plan-id <id>` 统一确认执行，确保不会在同一命令内产生过期计划。
 
 ### 5.3 工作流 C · 经确认的单信号反向换脚（`pincontract remap`）
 ```mermaid
@@ -183,8 +183,8 @@ sequenceDiagram
         Guard-->>CLI: BLOCK (Exit 4) / CLARIFY (Exit 5), 零写入
         CLI-->>User: 拒绝原因 + 合法备选 / 追问选项
     else 方案合法
-        Guard-->>CLI: ALLOW + 计算确定性 plan_id (含输入哈希, 排除 rationale) + 缓存计划 JSON
-        CLI-->>User: 输出结构化 Plan 与 plan_id (受保护制品零写入)
+        Guard-->>CLI: ALLOW + 计算确定性 plan_id (4键哈希投影, 排除 rationale) + 写入受保护树外独立计划缓存
+        CLI-->>User: 输出结构化 Plan 与 plan_id (受保护制品零写入、零新增文件)
     end
 
     User->>CLI: pincontract remap --apply --confirm --plan-id <id> (互斥执行模式)

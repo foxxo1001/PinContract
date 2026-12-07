@@ -18,7 +18,8 @@
   - `pin_contract.yaml` 内部记录的所有相对路径以**该 `pin_contract.yaml` 所在目录**为解析基准（详见 §3.1.1）；
   - JSON 输出与传给 `lceda-pro` 的路径均规范为 POSIX 正斜杠（`/`），避免 Windows 反斜杠在 Shell 与 JSON 中转义损坏。
 - **受保护制品路径集合（Protected Artifact Paths）**：
-  - `.eprj3` 入口文件及其所在整个工程目录树（`eprj3_project_dir`，解析 `realpath` 后做目录包含校验，防符号链接或 `..` 路径穿越）；
+  - `.eprj3` 入口文件及其所在整个工程目录树（`eprj3_project_dir = dirname(realpath(eprj3_path))`，解析 `realpath` 后做目录包含校验，防符号链接或 `..` 路径穿越）；
+  - **实际解析并使用到的网表 `.enet` 文件路径**（即 `--netlist`、或 `baseline.netlist_path`、或按 §3.1.1 发现的实际 `.enet` 的 `realpath`，无论其位于 `eprj3_project_dir` 内部还是工程树外部如 `exports/current.enet`）；
   - `firmware_pin_header` 及 `firmware_project_dir` 目录树；
   - `pin_contract.yaml` 基线文件路径；
   - `--constraints-dir`（默认 `configs/mcu/`）及 `configs/` 下配置文件。
@@ -79,7 +80,7 @@
 | `3` | `"conflict"` | `false` | 完整 `sync`/`remap` Schema（`conflicts` 非空） | 非 `null`（`code: "THREE_WAY_CONFLICT"`） |
 | `4` | `"blocked"` | `false` | 完整子命令 Schema（含 `blocked_by`/`changes`） | 非 `null`（`code: "GUARDRAIL_BLOCKED"`） |
 | `5` | `"needs_clarification"` | `false` | 完整子命令 Schema（`clarification_questions` 非空） | 非 `null`（`code: "NEEDS_CLARIFICATION"`） |
-| `6` | `"rolled_back"` | `false` | 完整 `sync`/`remap`/`init` Schema（`snapshot.rollback_verified == true` 且 `file_hashes_after == file_hashes_before`） | 非 `null`（写明触发回滚的根因 `code`） |
+| `6` | `"rolled_back"` | `false` | 完整 `sync`/`remap`/`init` Schema（`snapshot.rollback_verified == true`；`file_hashes_after` 的 4 项哈希字段及 `eprj3_file_count` 与 `file_hashes_before` 逐项相等，且 `file_hashes_after.integrity_anomalies == []`，见 §2.5） | 非 `null`（写明触发回滚的根因 `code`） |
 | `7` | `"error"` | `true`（磁盘可能已脏） | 完整回滚诊断 Schema（含 `snapshot` 与 `PostFileHashes` 实测哈希及 `integrity_anomalies`，见 §2.5） | 非 `null`（`code: "ROLLBACK_FAILED_CRITICAL"`） |
 | `10` / `11` / `12` / `13` / `1` | `"error"` | `false`（`Exit 1` 若在事务内须先回滚） | **最小错误上下文对象**（如 `{ "missing_path": "..." }`、`{ "raw_subcommand": "..." }` 或 `{}`），不强制子命令完整业务字段 | 非 `null`（明确具体 `code` 与 `details`） |
 
@@ -142,7 +143,7 @@
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :---: | :--- | :--- |
-| `--eprj3 <path>` | `string` | 否 | 取 `baseline.eprj3_path` | 覆盖 `.eprj3` 入口路径（相对 CWD） |
+| `--eprj3 <path>` | `string` | 否 | 取 `baseline.eprj3_path` | 覆盖 `.eprj3` 入口文件路径（相对 CWD，拒收裸目录） |
 | `--netlist <path>` | `string` | 否 | 取 `baseline.netlist_path` 或按 §3.1.1 自动发现 | 指定 `.enet` 网表路径（相对 CWD） |
 | `--firmware-header <path>` | `string` | 否 | 取 `baseline.firmware_pin_header` | 覆盖 `board_pins.h` 路径（相对 CWD） |
 | `--profile <string>` | `string` | 否 | 取 `baseline.mcu.profile` | 覆盖芯片约束 profile |
@@ -193,7 +194,7 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `--apply` | `boolean` | 否 | `false` | 请求执行固件与基线落盘修改（不传则强制 Dry-Run） |
 | `--confirm` | `boolean` | 否 | `false` | 显式确认标记；非交互模式写入必须同时传 `--apply --confirm` |
-| `--resolve <spec>` | `string[]` | 否 | `[]` | 可重复传参，用于裁决 `CONFLICT_DIVERGED`：`<signal_id>=<use_hw\|use_fw_remap\|set_pin:GPIOx\|abort>`。其中 `use_fw_remap` / `set_pin:GPIOx` 仅产出带 `plan_id` 的只读委托计划（`delegated_plans[]`），不在此命令直接改 `.eprj3` |
+| `--resolve <spec>` | `string[]` | 否 | `[]` | 可重复传参，用于裁决 `CONFLICT_DIVERGED`：`<signal_id>=<use_hw\|use_fw_remap\|set_pin:GPIOx\|abort>`。其中 `use_fw_remap` / `set_pin:GPIOx` 不在此命令直接改 `.eprj3`，而是委托至 `pincontract remap --apply --confirm --plan-id <id>`（生成时机见下方「委托计划防过期规则」） |
 | `--verify-mode <mode>` | `enum` | 否 | `auto` | 编译校验模式：`auto`（优先 `idf_build`，无 `idf.py` 时返回 Exit 12 除非显式传 `syntax_only`）\| `idf_build` \| `syntax_only` |
 | `--verify-cmd <cmd>` | `string` | 否 | `null` | 自定义固件编译校验命令（覆盖默认命令） |
 | `--export-netlist` | `boolean` | 否 | `false` | 同步前是否经 `lceda-pro` 在副本中刷新 `.enet` |
@@ -206,6 +207,10 @@
 3. 无 `BLOCK`，但存在任一未裁决 `CONFLICT_DIVERGED` → **`Exit 3`（`status: "conflict"`）**
 4. 无 `BLOCK` 且无未裁决冲突，但存在任一待同步信号 `safety_check.decision == "CLARIFY"` → **`Exit 5`（`status: "needs_clarification"`）**
 5. 全部可执行项合法 → Dry-Run 返回 `Exit 0`（`status: "dry_run"`，零写入）；`--apply --confirm` 执行事务写盘与编译验证（成功 `Exit 0` / `status: "applied"`；失败回滚 `Exit 6`；回滚异常 `Exit 7`）。
+
+**混合批次委托计划防过期规则（同命令同时含固件同步与反向裁决）**：
+- **`--apply --confirm` 模式**：先执行并提交同批次全部合法 `PATCH_FW` / `FAST_FORWARD_BASELINE` 变更（写固件补丁 → 隔离编译校验 → 更新 `pin_contract.yaml` → 事务 `COMMITTED`）；**仅当全部写盘提交成功后，再重新采集当前最新受保护制品的原始字节哈希（`input_hashes`）**，调用 `tool_plan_remap` 为 `use_fw_remap` / `set_pin:GPIOx` 信号生成并持久化 `delegated_plans[]` 至独立计划缓存目录（§5.4）。若固件同步阶段失败触发回滚（Exit 6/7），则**不生成任何委托计划**（`delegated_plans = []`）。由此保证紧接着运行 `pincontract remap --apply --confirm --plan-id <id>` 时不会触发 `STALE_PLAN_INPUT_CHANGED`。
+- **Dry-Run 模式（未传 `--apply`）**：若本批次**不存在**待写盘的 `PATCH_FW` / `FAST_FORWARD_BASELINE` 变更（仅处理反向裁决），直接基于当前磁盘哈希生成并持久化 `delegated_plans[]`；若本批次**同时存在**待写盘的固件/基线变更，Dry-Run 阶段仅在 `changes[]` 标记 `action = "DELEGATE_REMAP"` 且 `delegated_plans = []`（避免产出会被随后的 `sync --apply` 立即作废的过期计划），待用户执行 `sync --apply --confirm` 提交其余变更后自动产出基于最新状态的最终 `plan_id`。
 
 **`data` 字段级 Schema**：
 
@@ -227,13 +232,13 @@
 | `conflicts[].fw` | `object` | 是 | `{ "file": string, "macro": string, "line": int, "value": int }` |
 | `conflicts[].allowed_resolutions` | `string[]` | 是 | `["use_hw", "use_fw_remap", "set_pin:GPIOx", "abort"]` |
 | `clarification_questions` | `array<ClarificationQuestion>` | 是 | 触发 `Exit 5` 时非空，其余为 `[]` |
-| `delegated_plans` | `array<object>` | 是 | 当 `--resolve` 选择 `use_fw_remap` / `set_pin:GPIOx` 时，返回已落盘至 `.pincontract_snapshots/plans/<plan_id>.json` 的委托换脚计划：`[{ "signal_id": string, "plan_id": string, "plan_file": string, "next_command": string }]`（无委托时为 `[]`） |
+| `delegated_plans` | `array<object>` | 是 | 当 `--resolve` 选择 `use_fw_remap` / `set_pin:GPIOx` 且满足上方防过期规则时，返回已落盘至独立计划缓存目录（§5.4）的委托换脚计划：`[{ "signal_id": string, "plan_id": string, "plan_file": string, "next_command": string }]`（无委托或 Dry-Run 含待提交固件变更时为 `[]`） |
 | `patches` | `array<FilePatch>` | 是 | 拟应用/已应用的最小侵入补丁列表：`[{ "file": string, "unified_diff": string, "hunks_count": int }]` |
 | `compile_verification` | `object \| null` | 是 | Dry-Run/阻断时为 `null`；Apply 时为 `{ "executed": boolean, "mode": "idf_build"\|"syntax_only", "command": string, "exit_code": int, "passed": boolean, "log_excerpt": string }` |
 | `snapshot` | `SnapshotStatus \| null` | 是 | Dry-Run/阻断时为 `null`；Apply 时含快照与回滚验签状态（见 §2.5） |
 | `baseline_updated` | `boolean` | 是 | `pin_contract.yaml` 是否已推进 |
 | `file_hashes_before` | `RawIntegrityDigest` | 是 | 执行前受保护制品原始字节哈希 |
-| `file_hashes_after` | `PostFileHashes` | 是 | 执行后受保护制品原始字节哈希（详见 §2.5：Dry-Run/`Exit 3`/`4`/`5`/`6` 须与 `before` 逐项相等；`Exit 7` 如实上报实际哈希、缺失路径与不可读项） |
+| `file_hashes_after` | `PostFileHashes` | 是 | 执行后受保护制品原始字节哈希（详见 §2.5：Dry-Run/`Exit 3`/`4`/`5`/`6` 时仅比对 4 项哈希字段与 `eprj3_file_count` 逐项相等且 `integrity_anomalies == []`；`Exit 7` 如实上报实际哈希、缺失路径与不可读项） |
 
 ---
 
@@ -241,17 +246,18 @@
 
 **用途**：限定单页原理图、单信号换脚。严格区分**预览模式（Dry-Run）**与**执行模式（Apply）**两组互斥参数，避免预览与写入意图漂移；`sync --resolve` 产生的反向换脚委托计划也复用同一执行入口。
 
-**两种互斥调用模式与参数规则**：
+**两种互斥调用模式、缓存落点与参数规则**：
 1. **预览模式（默认，不传 `--apply`）**：
    - 必填 `--request <text>` 或 `--signal <signal_id>`（可同时提供）；可选 `--target-pin <GPIOx|auto>`；
-   - **禁止**传入 `--plan-id` 或 `--confirm`（同时传入返回 `Exit 10` `INVALID_INPUT_OR_SCHEMA`）；
-   - 通过确定性 Guardrail 后，计算确定性 `plan_id` 并将计划完整持久化至 `.pincontract_snapshots/plans/<plan_id>.json`（属工作区忽略缓存目录，不修改任何受保护制品，`writes_performed` 恒为 `false`）。
+   - **禁止**传入 `--plan-id`、`--plan-file` 或 `--confirm`（同时传入返回 `Exit 10` `INVALID_INPUT_OR_SCHEMA`）；
+   - 若目标信号当前处于三方双边异值冲突（`CONFLICT_DIVERGED`），直接阻断并返回 `Exit 3`（`status: "conflict"`，`data.conflicts` 非空，`plan`/`plan_id`/`plan_file` 均为 `null`，零写入）；
+   - 通过确定性 Guardrail 后，计算确定性 `plan_id` 并按统一缓存落点规则（见 §5.4 `resolve_plan_cache_dir()`）将计划完整持久化至**与全部受保护制品路径不重叠**的计划缓存目录 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`（绝不写入 `eprj3_project_dir` 或其他受保护目录，保证受保护制品零新增文件，`writes_performed` 恒为 `false`）。
 2. **执行模式（传入 `--apply`）**：
-   - 必须同时提供 `--apply --confirm --plan-id <id>`（可选 `--plan-file <path>` 覆盖默认缓存查找路径）；
+   - 必须同时提供 `--apply --confirm --plan-id <id>`（可选 `--plan-file <path>` 覆盖默认缓存查找路径；若未传 `--plan-file`，使用与预览完全一致的 `resolve_plan_cache_dir()` 查找 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`）；
    - **禁止**同时传入 `--request` / `--signal` / `--target-pin`（防止确认执行时篡改预览意图；混传返回 `Exit 10` `INVALID_INPUT_OR_SCHEMA`）；
    - 按 `plan_id` 加载计划 JSON 后执行 **3 步强制校验**：
-     ① 重新按下方规范序列化并校验 `computed_plan_id == --plan-id`（防计划文件被篡改，不匹配返 `Exit 10` `PLAN_TAMPERED`）；
-     ② 重新计算当前工作区受保护制品原始字节哈希，校验与计划中 `input_hashes` 100% 一致（若预览后文件已变更，返 `Exit 10` `STALE_PLAN_INPUT_CHANGED` 拒绝写入）；
+     ① 重新按下方精确投影构造 `plan_canonical` 并校验 `computed_plan_id == --plan-id`（防计划文件被篡改，不匹配返 `Exit 10` `PLAN_TAMPERED`）；
+     ② 重新计算当前工作区受保护制品原始字节哈希，校验 4 项摘要与计划中 `input_hashes` 100% 一致（若预览后文件已变更，返 `Exit 10` `STALE_PLAN_INPUT_CHANGED` 拒绝写入）；
      ③ 写前再跑一次确定性 Guardrail 二次硬拦截，随后创建原子快照并执行 EDA + 固件闭环。
 
 **参数总表**：
@@ -264,18 +270,53 @@
 | `--apply` | `boolean` | 仅执行 | 执行必填 | `false` | 切换到执行写回模式 |
 | `--confirm` | `boolean` | 仅执行 | 执行必填 | `false` | 显式确认标记，必须与 `--apply --plan-id` 联用 |
 | `--plan-id <id>` | `string` | 仅执行 | 执行必填 | `null` | 预览阶段（或 `sync --resolve`）产出的 16 位十六进制确定性计划 ID |
-| `--plan-file <path>` | `string` | 仅执行 | 否 | `.pincontract_snapshots/plans/<plan_id>.json` | 显式指定计划 JSON 路径 |
+| `--plan-file <path>` | `string` | 仅执行 | 否 | `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json` | 显式指定计划 JSON 路径（不可位于受保护制品目录内，否则返 `Exit 10` `PROTECTED_CACHE_PATH`） |
 | `--headless` | `boolean` | 仅执行 | 否 | `false` | 透传给 `lceda-pro open --headless`（以 Phase 0 Spike 实测为准） |
 | `--verify-mode <mode>` | `enum` | 仅执行 | 否 | `auto` | 固件编译校验模式：`auto` \| `idf_build` \| `syntax_only` |
 
-**`plan_id` 确定性生成规范（排除易变展示文案）**：
-- 参与摘要的规范对象 `plan_canonical` **仅包含**以下确定性字段：
-  - `schema_version` (`"1.0"`)、`contract_version`、`mcu_profile`、`constraints_version`、`constraints_sha256`（当前生效芯片约束库合并后的规范 JSON SHA-256）；
-  - `input_hashes`（预览时刻采集的 `RawIntegrityDigest` 四项原始字节 SHA-256：`contract_sha256` / `eprj3_tree_sha256` / `netlist_sha256` / `firmware_header_sha256`）；
-  - 写入核心字段：`signal_id`、`from_pin`、`to_pin`、`net`、`bus`、`role`、`affected_hw`（`endpoints` 字典序升序）、`affected_fw`（`file`/`macro`/`old_value`/`new_value`/`style`，不含 `unified_diff` 上下文行）。
-- **显式排除**：`plan.rationale`（LLM 生成文案）、`plan.candidate_pins`、`timestamp`、`duration_ms`。
-- `plan.candidate_pins` 展示顺序固定按 `gpio_num` 整数升序排列。
-- 序列化：`plan_canonical` 按 §3.2 规范 JSON（UTF-8、`sort_keys=true`、`separators=(",", ":")`、`ensure_ascii=false`）序列化后取 SHA-256，全长 64 位存入计划文件 `plan_sha256`，前 16 位小写十六进制作为 `plan_id`。
+**`plan_id` 确定性生成规范（精确字段投影与路径基准）**：
+- **路径基准统一**：`plan.affected_hw.eprj3_path` 与 `plan.affected_fw.file` 均采用**相对 `contract_dir` 的规范化 POSIX 相对路径**（与 `pin_contract.yaml` §3.1.1 一致，确保同一工程在不同克隆路径/盘符下生成完全一致的 `plan_id`）。
+- **精确投影结构 `plan_canonical`（有且仅包含以下键，严禁多塞或漏键）**：
+  ```json
+  {
+    "schema_version": "1.0",
+    "contract_version": "1.0",
+    "mcu_profile": "esp32_s3_n16r8",
+    "constraints_version": "1.0",
+    "constraints_sha256": "<64-hex>",
+    "input_hashes": {
+      "contract_sha256": "<64-hex>",
+      "eprj3_tree_sha256": "<64-hex>",
+      "netlist_sha256": "<64-hex>",
+      "firmware_header_sha256": "<64-hex>"
+    },
+    "signal_id": "status_led",
+    "from_pin": "GPIO45",
+    "to_pin": "GPIO12",
+    "net": "LED_STAT",
+    "bus": "GPIO",
+    "role": "OUTPUT",
+    "affected_hw": {
+      "eprj3_path": "hardware/esp32s3-demo/esp32s3-demo.eprj3",
+      "sheet": "Sheet1",
+      "mcu_designator": "U1",
+      "net": "LED_STAT",
+      "endpoints": ["D1.A", "R8.1"]
+    },
+    "affected_fw": {
+      "file": "firmware/main/board_pins.h",
+      "macro": "PIN_STATUS_LED",
+      "old_value": 45,
+      "new_value": 12,
+      "style": "integer"
+    }
+  }
+  ```
+- **投影与排除硬规则**：
+  - `plan_canonical.input_hashes` 从 `plan.input_hashes`（类型为 `RawIntegrityDigest`）中**仅投影** `contract_sha256`、`eprj3_tree_sha256`、`netlist_sha256`、`firmware_header_sha256` 这 4 个摘要键，**显式剔除** `hash_mode` 与 `eprj3_file_count`（禁止直接将完整的 `RawIntegrityDigest` 对象序列化）；
+  - `plan_canonical.affected_fw` 从 `plan.affected_fw` 中**仅投影** `file`、`macro`、`old_value`、`new_value`、`style`，**显式剔除** `unified_diff`；
+  - **显式排除** `plan.rationale`、`plan.candidate_pins`、`timestamp`、`duration_ms`；`affected_hw.endpoints` 按 UTF-8 字典序升序排列；`plan.candidate_pins` 展示顺序按 `gpio_num` 整数升序排列；
+  - 序列化：`plan_canonical` 按 §3.2 规范 JSON（UTF-8、`sort_keys=true`、`separators=(",", ":")`、`ensure_ascii=false`）序列化后取 SHA-256，全长 64 位存入计划文件 `plan_sha256`，前 16 位小写十六进制作为 `plan_id`。
 
 **可能退出码**：`0`、`3`、`4`、`5`、`6`、`7`、`10`、`11`、`12`、`13`、`1`。
 
@@ -284,16 +325,114 @@
 | 字段名 | 类型 | 必填 | 说明 |
 | :--- | :--- | :---: | :--- |
 | `mode` | `enum` | 是 | `"dry_run"` \| `"apply"` |
-| `plan_id` | `string \| null` | 是 | 16 位十六进制确定性计划 ID；`BLOCK`/`CLARIFY` 时为 `null` |
-| `plan_file` | `string \| null` | 是 | 持久化计划文件 POSIX 路径（如 `.pincontract_snapshots/plans/<plan_id>.json`）；`BLOCK`/`CLARIFY` 时为 `null` |
+| `plan_id` | `string \| null` | 是 | 16 位十六进制确定性计划 ID；`Exit 3/4/5`（冲突/`BLOCK`/`CLARIFY`）时为 `null` |
+| `plan_file` | `string \| null` | 是 | 持久化计划文件 POSIX 路径（位于受保护目录树外的 `<PLAN_CACHE_DIR>`）；`Exit 3/4/5` 时为 `null` |
+| `conflicts` | `array<ConflictRecord>` | 是 | 双边冲突三方对照表，条目结构严格复用 §2.2 `ConflictRecord`（`{ signal_id, base, hw, fw, allowed_resolutions }`）。无冲突时为 `[]`；返回 `Exit 3`（`status: "conflict"`）时**必须非空** |
 | `guardrail_result` | `GuardrailData` | 是 | 确定性护栏判定结果（结构同 §2.4） |
-| `plan` | `object \| null` | 是 | `BLOCK`/`CLARIFY` 时为 `null`；合法时包含：`signal_id`、`from_pin`、`to_pin`、`net`、`bus`、`role`、`rationale`（展示文案，不参与 `plan_id`）、`candidate_pins`（按 `gpio_num` 升序）、`input_hashes`（`RawIntegrityDigest`）、`affected_hw`（`{ eprj3_path, sheet, mcu_designator, net, endpoints[] }`）、`affected_fw`（`{ file, macro, old_value, new_value, style, unified_diff }`） |
-| `eda_execution` | `object \| null` | 是 | Dry-Run 或拦截时为 `null`；Apply 时包含：`lceda_version`、`session_ids[]`、`steps[]`、`netlist_verification`（`old_pin_disconnected`, `new_pin_connected`, `other_endpoints_unchanged`, `unrelated_tracks_unchanged`, `diff_summary`）、`erc_check`（`reopened`, `passed`, `new_unexpected_errors[]`, `raw_report_path`）、`pcb_check`（`reopened`, `passed`, `new_unexpected_drc[]`, `expected_unrouted_ratsnest: [{ net, from, to, label: "待布线（Expected Unrouted）" }]`, `raw_report_path`） |
+| `plan` | `object \| null` | 是 | `Exit 3/4/5` 时为 `null`；合法时包含：`signal_id`、`from_pin`、`to_pin`、`net`、`bus`、`role`、`rationale`（展示文案，不参与 `plan_id`）、`candidate_pins`（按 `gpio_num` 升序）、`input_hashes`（`RawIntegrityDigest`，计算 `plan_id` 时按上方 4 键投影）、`affected_hw`（`{ eprj3_path (相对 contract_dir), sheet, mcu_designator, net, endpoints[] }`）、`affected_fw`（`{ file (相对 contract_dir), macro, old_value, new_value, style, unified_diff }`） |
+| `eda_execution` | `object \| null` | 是 | Dry-Run 或拦截/冲突时为 `null`；Apply 时包含：`lceda_version`、`session_ids[]`、`steps[]`、`netlist_verification`（`old_pin_disconnected`, `new_pin_connected`, `other_endpoints_unchanged`, `unrelated_tracks_unchanged`, `diff_summary`）、`erc_check`（`reopened`, `passed`, `new_unexpected_errors[]`, `raw_report_path`）、`pcb_check`（`reopened`, `passed`, `new_unexpected_drc[]`, `expected_unrouted_ratsnest: [{ net, from, to, label: "待布线（Expected Unrouted）" }]`, `raw_report_path`） |
 | `fw_verification` | `object \| null` | 是 | `{ "patched": boolean, "mode": "idf_build"\|"syntax_only", "command": string, "exit_code": int, "passed": boolean, "log_excerpt": string }` |
 | `snapshot` | `SnapshotStatus \| null` | 是 | 快照与回滚验签状态（见 §2.5） |
 | `baseline_updated` | `boolean` | 是 | `pin_contract.yaml` 是否已更新 |
 | `file_hashes_before` | `RawIntegrityDigest` | 是 | 写前受保护制品原始字节哈希 |
-| `file_hashes_after` | `PostFileHashes` | 是 | 写后受保护制品原始字节哈希（`Exit 6` 须等于 `before`；`Exit 7` 上报实际哈希与异常明细） |
+| `file_hashes_after` | `PostFileHashes` | 是 | 写后受保护制品原始字节哈希（Dry-Run/`Exit 3`/`4`/`5`/`6` 仅比对 4 项哈希字段与 `eprj3_file_count` 相等且 `integrity_anomalies == []`；`Exit 7` 如实上报实际哈希与异常明细） |
+
+#### `pincontract remap` 双边冲突阻断示例（`Exit 3`）
+```json
+{
+  "schema_version": "1.0",
+  "command": "remap",
+  "status": "conflict",
+  "exit_code": 3,
+  "timestamp": "2026-12-07T14:20:00+08:00",
+  "duration_ms": 18,
+  "writes_performed": false,
+  "data": {
+    "mode": "dry_run",
+    "plan_id": null,
+    "plan_file": null,
+    "conflicts": [
+      {
+        "signal_id": "oled_i2c_sda",
+        "base": { "mcu_pin": "GPIO8", "fw_value": 8 },
+        "hw": { "mcu_pin": "GPIO9", "net": "I2C0_SDA", "endpoints": ["J3.4", "R5.1"] },
+        "fw": { "file": "firmware/main/board_pins.h", "macro": "PIN_OLED_I2C_SDA", "line": 14, "value": 10 },
+        "allowed_resolutions": ["use_hw", "use_fw_remap", "set_pin:GPIOx", "abort"]
+      }
+    ],
+    "guardrail_result": {
+      "decision": "BLOCK",
+      "evaluated_target": {
+        "action": "remap",
+        "signal_id": "oled_i2c_sda",
+        "from_pin": "GPIO9",
+        "to_pin": "GPIO12",
+        "net": "I2C0_SDA",
+        "bus": "I2C0",
+        "role": "SDA"
+      },
+      "blocked_by": [
+        {
+          "rule_id": "THREE_WAY_CONFLICT",
+          "severity": "P0",
+          "category": "THREE_WAY_CONFLICT",
+          "scope_target": "both",
+          "source": "three_way_conflict",
+          "message": "信号 oled_i2c_sda 存在双边异值冲突（Base=GPIO8, HW=GPIO9, FW=GPIO10），请先通过 sync --resolve 裁决。",
+          "datasheet_ref": null
+        }
+      ],
+      "alternatives": [],
+      "clarification_questions": [],
+      "file_hashes_before": {
+        "hash_mode": "raw_bytes",
+        "contract_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "eprj3_tree_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "eprj3_file_count": 18,
+        "netlist_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "firmware_header_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "file_hashes_after": {
+        "hash_mode": "raw_bytes",
+        "contract_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "eprj3_tree_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "eprj3_file_count": 18,
+        "netlist_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "firmware_header_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    },
+    "plan": null,
+    "eda_execution": null,
+    "fw_verification": null,
+    "snapshot": null,
+    "baseline_updated": false,
+    "file_hashes_before": {
+      "hash_mode": "raw_bytes",
+      "contract_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "eprj3_tree_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "eprj3_file_count": 18,
+      "netlist_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "firmware_header_sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    "file_hashes_after": {
+      "hash_mode": "raw_bytes",
+      "contract_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "eprj3_tree_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "eprj3_file_count": 18,
+      "netlist_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "firmware_header_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "integrity_anomalies": []
+    }
+  },
+  "error": {
+    "code": "THREE_WAY_CONFLICT",
+    "message": "信号 oled_i2c_sda 存在双边异值冲突，已阻断自动换脚规划。",
+    "details": {
+      "signal_id": "oled_i2c_sda"
+    }
+  }
+}
+```
 
 ---
 
@@ -330,13 +469,13 @@
 
 #### `pincontract init`（对应 PRD Story 1，基线初始化）
 - **专属参数与落盘/覆盖规则**：
-  - `--eprj3 <path>`（必填，指向 `.eprj3` 入口文件或唯一工程目录）、`--firmware-header <path>`（必填）、`--mcu-designator <U1>`（默认 `U1`）、`--profile <string>`（必填，如 `esp32_s3_n16r8`）、`--output <path>`（默认 `./pin_contract.yaml`，**特指初始基线落盘路径，而非报告导出路径**；`init` 的 JSON/Markdown 结果仅输出到 `stdout`）、`--force`（默认 `false`）、`--confirm`（默认 `false`）。
-  - **受保护路径拦截**：若 `--output` 落入 `.eprj3` 工程目录、固件目录或 `configs/` 芯片约束库目录，立即拒绝且零写入，返回 **`Exit 10`（`PROTECTED_OUTPUT_PATH`）**。
+  - `--eprj3 <path>`（必填，必须指向 `.eprj3` 入口文件，与 §3.1/§3.1.1 保持一致；传入目录或不存在文件返回 `Exit 10` `INVALID_EPRJ3_ENTRY_PATH`）、`--netlist <path>`（可选，显式指定 `.enet` 路径）、`--firmware-header <path>`（必填）、`--mcu-designator <U1>`（默认 `U1`）、`--profile <string>`（必填，如 `esp32_s3_n16r8`）、`--output <path>`（默认 `./pin_contract.yaml`，**特指初始基线落盘路径，而非报告导出路径**；`init` 的 JSON/Markdown 结果仅输出到 `stdout`）、`--force`（默认 `false`）、`--confirm`（默认 `false`）。
+  - **受保护路径拦截**：若 `--output` 重合或落入 `.eprj3` 工程目录、**实际使用的 `.enet` 网表路径**、固件目录或 `configs/` 芯片约束库目录，立即拒绝且零写入，返回 **`Exit 10`（`PROTECTED_OUTPUT_PATH`）**。
   - **新建 vs 覆盖条件与退出码**：
     - 目标 `pin_contract.yaml` **不存在**：直接写出初始基线并返回 `Exit 0`（`status: "applied"`, `writes_performed: true`），绝不修改 `.eprj3` 与固件。
     - 目标 `pin_contract.yaml` **已存在**且未同时传 `--force --confirm`：拒绝覆盖且零写入，返回 **`Exit 10`（`CONTRACT_ALREADY_EXISTS`）**。
     - 目标 `pin_contract.yaml` **已存在**且同时传 `--force --confirm`：先为旧 `pin_contract.yaml` 建快照再覆写；成功返回 `Exit 0`（`writes_performed: true`）；写盘失败则回滚旧基线并返回 `Exit 6`（回滚失败返 `Exit 7`）。
-- **`data` 字段**：`contract_path`、`overwritten`（bool）、`signals_bound`（int）、`unmatched_hw_pins`（string[]）、`unmatched_fw_macros`（string[]）、`baseline_hashes`（语义基线哈希）、`file_hashes_before` / `file_hashes_after`。
+- **`data` 字段**：`contract_path`、`overwritten`（bool）、`signals_bound`（int）、`unmatched_hw_pins`（string[]）、`unmatched_fw_macros`（string[]）、`baseline_hashes`（语义基线哈希）、`snapshot`（`SnapshotStatus | null`，必填；新建模式为 `null`，`--force --confirm` 覆写模式为 `SnapshotStatus`，用于 `Exit 6/7` 回滚报告）、`file_hashes_before`（`RawIntegrityDigest`）、`file_hashes_after`（`PostFileHashes`）。
 
 #### 复用对象 `RawIntegrityDigest`（原始字节零写入/写前摘要）
 ```json
@@ -350,9 +489,9 @@
 }
 ```
 
-#### 复用对象 `PostFileHashes`（`sync` / `remap` 写后与回滚实测摘要）
-- `Exit 0` / `Exit 3` / `Exit 4` / `Exit 5` / `Exit 6` 时：`integrity_anomalies` 为 `[]`，且 Dry-Run/`Exit 3`/`4`/`5`/`6` 时全部 4 项哈希与 `eprj3_file_count` 必须与 `file_hashes_before` 逐位相等；
-- **`Exit 7`（`ROLLBACK_FAILED_CRITICAL`）时**：不要求与 `before` 相等，按磁盘现场如实填写实际重算哈希（目标缺失或不可读时对应哈希填 `null`），并在 `integrity_anomalies` 逐项上报：
+#### 复用对象 `PostFileHashes`（`sync` / `remap` / `init` 写后与回滚实测摘要）
+- **与 `RawIntegrityDigest` 的比较口径**：由于 `PostFileHashes` 比 `RawIntegrityDigest` 多出 `integrity_anomalies` 字段，Dry-Run/`Exit 3`/`4`/`5`/`6` 的相等断言**仅比较两者共有的 5 个度量字段**（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等，且 `hash_mode == "raw_bytes"` 与 `integrity_anomalies == []`；
+- **`Exit 7`（`ROLLBACK_FAILED_CRITICAL`）时**：取消上述相等要求，按磁盘现场如实填写实际重算哈希（目标缺失或不可读时对应哈希填 `null`），并在 `integrity_anomalies` 逐项上报：
 ```json
 {
   "hash_mode": "raw_bytes",
@@ -404,7 +543,7 @@
 | `baseline` | `object` | 是 | 上次确认同步基线元数据 |
 | `baseline.confirmed_at` | `string` | 是 | ISO-8601 带时区时间戳，如 `"2026-12-07T12:00:00+08:00"` |
 | `baseline.confirmed_by` | `string` | 是 | 确认来源标识，如 `"init"` / `"cli:sync"` / `"cli:remap"` |
-| `baseline.eprj3_path` | `string` | 是 | 相对 `pin_contract.yaml` 所在目录的 POSIX 路径（禁止绝对路径），指向 `.eprj3` 入口文件 |
+| `baseline.eprj3_path` | `string` | 是 | 相对 `pin_contract.yaml` 所在目录的 POSIX 路径（禁止绝对路径），**必须指向 `.eprj3` 入口文件**（匹配 `\.eprj3$`，拒收裸目录路径） |
 | `baseline.netlist_path` | `string \| null` | 否 | 相对 `pin_contract.yaml` 所在目录的 `.enet` 路径；为 `null` 时按 §3.1.1 规则发现 |
 | `baseline.firmware_pin_header` | `string` | 是 | 相对 `pin_contract.yaml` 所在目录的 ESP-IDF `board_pins.h` 路径 |
 | `baseline.firmware_project_dir` | `string \| null` | 否 | 相对 `pin_contract.yaml` 所在目录的 ESP-IDF 工程根目录（含 `CMakeLists.txt`） |
@@ -431,9 +570,9 @@
 
 #### 3.1.1 路径解析基准与 `.enet` 发现规则
 1. **统一解析基准**：`pin_contract.yaml` 中所有路径字段（`baseline.eprj3_path`、`baseline.netlist_path`、`baseline.firmware_pin_header`、`baseline.firmware_project_dir`、`signals[].fw.file`）均必须为相对路径（禁止盘符或 `/` 开头的绝对路径，违者返 `Exit 10`），并一律以 **`contract_dir = dirname(realpath(contract_path))`** 为基准解析。
-2. **`.eprj3` 工程目录定位**：
-   - `baseline.eprj3_path` 推荐指向 `.eprj3` 入口文件（如 `hardware/esp32s3-demo/esp32s3-demo.eprj3`），其父目录即工程树根目录 `eprj3_project_dir`；
-   - 若指向目录，则要求该目录顶层有且仅有 **1 个** `*.eprj3` 文件（0 个或 ≥ 2 个均返回 `Exit 10` `AMBIGUOUS_OR_MISSING_EPRJ3`）。
+2. **`.eprj3` 工程目录定位（Schema 与加载器严格一致）**：
+   - `baseline.eprj3_path` 与 CLI `--eprj3` **一律只接受 `.eprj3` 入口文件路径**（须存在且为常规文件、扩展名 `.eprj3`，例如 `hardware/esp32s3-demo/esp32s3-demo.eprj3`），**拒收裸目录路径**（传入目录或非 `.eprj3` 文件一律返回 `Exit 10` `INVALID_EPRJ3_ENTRY_PATH`）；
+   - 工程树根目录固定定义为 `eprj3_project_dir = dirname(realpath(eprj3_path))`。
 3. **`baseline.netlist_path` 为 `null` 时的 `.enet` 确定性发现规则**：
    - 扫描 `eprj3_project_dir` 及其 `exports/` 子目录中的 `*.enet` 文件（排除隐藏目录与备份文件）：
      - **Step 1**：优先匹配原理图网表命名 `*-Schematic.enet` 或 `schematic.enet`（区分真实嘉立创导出同时存在的 `*-Schematic.enet` 与 `*-PCB.enet`）。若恰好命中 **1 个** → 选中；若命中 ≥ 2 个 → 返回 `Exit 10`（`AMBIGUOUS_NETLIST_CANDIDATES`）。
@@ -452,7 +591,7 @@
    - **一律不做任何换行归一化**，全部文件按磁盘原始字节（raw bytes）逐一计算 SHA-256。即便工具把 CRLF 改写为 LF 也会立刻触发哈希不等告警。
    - **双层零写入采集责任**：CLI 需在入口与出口分别采集 `file_hashes_before` 与 `file_hashes_after`；自动化验收测试（D3 / D4）**必须**在 CLI 进程外部独立做一次调用前与调用后的逐文件原始字节 SHA-256 与路径集合全等断言，不得仅依赖 CLI 自报结果。
 3. **`.eprj3` 目录树纳入/排除与聚合算法**（两轨道共用同一路径清单规则，差异仅在于单文件采用轨道 A 或轨道 B 哈希）：
-   - **排除规则**：递归遍历 `eprj3_project_dir` 时，忽略所有以 `.` 开头的隐藏目录及文件（如 `.git/`、`.pincontract_snapshots/`、`.cache/`、`.lceda_tmp/`、`.vscode/`、`.DS_Store`），以及 `__pycache__/`、`node_modules/`、`*.bak`、`*.tmp`、`*~`、`Thumbs.db`。
+   - **排除规则**：递归遍历 `eprj3_project_dir` 时，忽略所有以 `.` 开头的隐藏目录及文件（如 `.git/`、`.cache/`、`.lceda_tmp/`、`.vscode/`、`.DS_Store`），以及 `__pycache__/`、`node_modules/`、`*.bak`、`*.tmp`、`*~`、`Thumbs.db`（注：按 §5.4 计划缓存与事务快照目录本身即禁止落入 `eprj3_project_dir` 内部，不依赖排除规则兜底）。
    - **聚合格式**：纳入的常规文件按相对 `eprj3_project_dir` 的 POSIX 路径 UTF-8 字节序升序排列，每行拼装 `<rel_posix_path>\0<file_sha256>\n`，对整段清单 UTF-8 字节流取 SHA-256（小写 64 位十六进制）。
 4. **`contract_content_sha256` 规范 JSON 序列化规则**：
    - 解析 `pin_contract.yaml` 后深拷贝，删除 `baseline.confirmed_at`、`baseline.confirmed_by`、`baseline.hashes` 三个键；
@@ -487,7 +626,7 @@ baseline:
     eprj3_tree_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
     netlist_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
     firmware_header_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
-    contract_content_sha256: "5f3b703997cf4d9782cece23161bf963f47f024e79f583618767784a432232a5"
+    contract_content_sha256: "b91d690973b259c6dfcc661123717507d035ed504151cb8885232811cd1b9b76"
   mcu:
     designator: "U1"
     part: "ESP32-S3-WROOM-1-N16R8"
@@ -625,13 +764,20 @@ signals:
 ### 5.3 桥接失败上报协议（Bridge Error Payload）
 统一结构：`bridge_error_code`（`"LCEDA_NOT_FOUND"` \| `"LCEDA_VERSION_UNSUPPORTED"` \| `"BRIDGE_UNREACHABLE"` \| `"SESSION_OPEN_FAILED"` \| `"INVOKE_EXECUTION_ERROR"` \| `"INVOKE_BUSINESS_FAILED"` \| `"INVOKE_TIMEOUT"` \| `"REOPEN_CHECK_FAILED"` \| `"SESSION_CLOSE_FAILED"` \| `"SESSION_STILL_ACTIVE"`）、`stage`、`command_argv`、`process_exit_code`、`raw_envelope`、`execution_state`、`session_cleaned_up`（bool）、`message`。
 
-### 5.4 快照、编译产物隔离与原子回滚协议
+### 5.4 计划缓存、事务快照隔离与原子回滚协议
 
-- **落盘根目录**：工作区根目录 `.pincontract_snapshots/`（已纳入 `.gitignore`）。
-  - 预览计划缓存：`.pincontract_snapshots/plans/<plan_id>.json`
-  - 写入事务目录：`.pincontract_snapshots/<YYYYMMDDTHHMMSSZ>_<command>_<8位随机hex>/`
+- **预览计划缓存目录（与受保护目录树完全隔离，预览与执行共用同一解析函数 `resolve_plan_cache_dir()`）**：
+  - 为避免当 `.eprj3` 入口位于工作区根目录时缓存文件落入受保护的 `eprj3_project_dir` 内部，计划缓存**禁止**默认写入工程树内部，统一按以下优先级解析目录：
+    1. 执行模式显式传入 `--plan-file <path>`（优先直读）；
+    2. 环境变量 `PINCONTRACT_PLAN_CACHE_DIR`（若已配置）；
+    3. **系统级用户缓存目录（默认）**：Windows 为 `%LOCALAPPDATA%/PinContract/plans/`（缺省回退 `%TEMP%/PinContract/plans/`），Linux/macOS 为 `${XDG_CACHE_HOME:-$HOME/.cache}/pincontract/plans/`。
+  - 缓存文件固定路径：`<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`，其中 `contract_bucket = sha256(realpath(contract_path).as_posix().encode("utf-8")).hexdigest()[:12]`，预览模式写入与执行模式按 `--plan-id` 取回严格复用同一公式。
+  - **硬拦截校验**：无论来源为默认目录、环境变量还是 `--plan-file`，读写前必须校验 `realpath(plan_file)` **不落入且不重合于任何受保护制品路径**（`eprj3_project_dir`、实际 `.enet`、固件目录、`pin_contract.yaml`、`configs/`），若发生重叠一律拒绝且零写入，返回 **`Exit 10`（`PROTECTED_CACHE_PATH`）**。
+- **写入事务快照目录（`--apply` 专用，同样禁止与受保护树重叠）**：
+  - 默认优先落盘于工作区根目录 `.pincontract_snapshots/`（已纳入 `.gitignore`）；若检测到 `.pincontract_snapshots/` 位于 `eprj3_project_dir` 或 `firmware_project_dir` 内部（例如 `.eprj3` 入口直接置于工作区根），自动切换至 `PINCONTRACT_SNAPSHOT_DIR` 或系统缓存目录 `<LOCALAPPDATA|XDG_CACHE_HOME>/PinContract/snapshots/<contract_bucket>/`（若用户显式配置的 `PINCONTRACT_SNAPSHOT_DIR` 落入受保护树内部则返回 `Exit 10` `PROTECTED_CACHE_PATH`）。
+  - 单次写入事务目录：`<SNAPSHOT_ROOT>/<YYYYMMDDTHHMMSSZ>_<command>_<8位随机hex>/`
     ```text
-    .pincontract_snapshots/20261207T053000Z_remap_a1b2c3d4/
+    <SNAPSHOT_ROOT>/20261207T053000Z_remap_a1b2c3d4/
     ├── manifest.json            # 事务元数据、目标路径映射、逐文件原始字节 SHA-256、完整相对路径集合、状态机
     ├── eprj3_backup/            # eprj3_project_dir 完整深拷贝
     ├── firmware_backup/         # 受影响固件目标路径完整拷贝
@@ -673,8 +819,8 @@ AI Agent 编排层只能通过下表声明的确定性工具函数与系统交�
 | `tool_list_safe_candidate_pins` | 只读 | `contract_path`, `signal_id`, `role`, `bus` | 按 `gpio_num` 升序排列的合法空闲 `PinSpec[]` | 自动过滤锁定脚、已占脚与 P0 禁忌脚 |
 | `tool_evaluate_guardrail` | 只读 | `action`, `signal_id`, `from_pin`, `to_pin`, `net`, `role` | `GuardrailData`（`ALLOW`/`BLOCK`/`CLARIFY`） | 不可绕过 |
 | `tool_plan_firmware_patch` | 只读 | `contract_path`, `changes[]` | 最小侵入 `Unified Diff` 预览 | 仅生成内存 Diff，不写盘 |
-| `tool_plan_remap` | 只读（写计划缓存） | `contract_path`, `signal_id`, `to_pin` | 结构化 `plan` + 确定性 `plan_id` + 持久化 `plan_file`（`.pincontract_snapshots/plans/`） | 先调 `tool_evaluate_guardrail`，非 `ALLOW` 拒出 Plan；零修改受保护制品 |
-| `tool_execute_sync_apply` | **写入** | `contract_path`, `resolutions[]`, `confirm=true` | `sync` Apply 完整结果与验签（`use_fw_remap`/`set_pin` 返回 `delegated_plans[]`） | 强制二次护栏 + 快照 + 编译隔离验签 + 失败回滚 |
+| `tool_plan_remap` | 只读（写独立缓存） | `contract_path`, `signal_id`, `to_pin` | 结构化 `plan` + 确定性 `plan_id` + 持久化 `plan_file`（写入受保护树外的 `<PLAN_CACHE_DIR>`，见 §5.4） | 先调 `tool_evaluate_guardrail`，非 `ALLOW` 拒出 Plan；零修改受保护制品 |
+| `tool_execute_sync_apply` | **写入** | `contract_path`, `resolutions[]`, `confirm=true` | `sync` Apply 完整结果与验签（先提交全部合法固件与基线变更，提交后再基于最新磁盘哈希生成 `delegated_plans[]`） | 强制二次护栏 + 快照 + 编译隔离验签 + 失败回滚 |
 | `tool_execute_remap_apply` | **写入** | `contract_path`, `plan_id`, `confirm=true` | `remap` Apply 完整结果与重开验签 | 强制 `plan_id` 完整性校验 + `input_hashes` 新鲜度校验 + 二次护栏 + 快照 + 重开 ERC/PCB 验收 + 失败回滚 |
 
 ---

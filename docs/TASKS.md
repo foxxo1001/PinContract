@@ -41,9 +41,9 @@
 > **红线提醒（AGENTS.md §4.1）**：未跑通本阶段并回填 `docs/INTERFACES.md` §8 前，**禁止**凭臆测编写上层 `remap` 业务写入代码。
 
 - [ ] **T0.4** 验证本机 `lceda-pro 4.1.126` 环境与 555 只读参考样板网表/检查导出链路（前置探测）
-  - 依赖：Gate 0、`LCEDA_PRO_BIN`、本地只读参考样板（经环境变量 `PINCONTRACT_555_SAMPLE_DIR` 指定，默认读取开发者主工作区同级 `LiIon-555-Breathing-Light/` 或 Phase 0 提供的只读样本目录）
+  - 依赖：Gate 0、`LCEDA_PRO_BIN`、本地只读参考样板目录（环境变量 `PINCONTRACT_555_SAMPLE_DIR` 指向**含 `.eprj3` 入口文件的样板根目录**，默认路径为 `<repo>/LiIon-555-Breathing-Light`，内含 `LiIon-555-Breathing-Light.eprj3`；PowerShell 设置示例：`$env:PINCONTRACT_555_SAMPLE_DIR = "<repo>\LiIon-555-Breathing-Light"`）
   - 产出：`scripts/spike_555_export.py`（仅在临时副本目录操作）、实测日志
-  - 验收证据：`lceda-pro doctor` 返回版本 `>= 4.1.126`；成功在临时副本导出 `.enet` 与原生检查 JSON，原始只读 555 样本目录逐文件原始字节 SHA-256 零变化。
+  - 验收证据：`lceda-pro doctor` 返回版本 `>= 4.1.126`；成功定位 `$env:PINCONTRACT_555_SAMPLE_DIR\LiIon-555-Breathing-Light.eprj3` 并在临时副本导出 `.enet` 与原生检查 JSON，原始只读 555 样本目录逐文件原始字节 SHA-256 零变化。
 - [ ] **T0.5** 查实 `lceda-pro` 内部 JS API 并搭建最小真实 ESP32-S3 单页样板 + 可编译 ESP-IDF 固件（对齐 PRD Story 0 第 214 行）
   - 依赖：T0.4
   - 产出：`scripts/lceda_js/` 最小 Spike 脚本、最小真实 ESP32-S3 单页 `.eprj3`（含 LED/I2C/按键等已布线外设）与可编译 ESP-IDF 固件骨架（`board_pins.h` + `CMakeLists.txt`，落位 `examples/esp32s3-demo/`）、更新 `docs/INTERFACES.md` §8
