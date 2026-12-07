@@ -229,20 +229,26 @@ def diff_hashes(got, want):
     return {"changed": changed, "missing": missing, "added": added}
 
 
-def stash_files(run):
+def stash_from_original(run):
+    """Stash from the hash-verified original project (used when the working copy
+    is already dirty and therefore cannot be its own baseline)."""
     dst = run.dir / "stash"
     for rel in REPO_FILES:
         target = dst / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(COPY / rel, target)
+        shutil.copy2(ORIGINAL / rel, target)
     return {rel: sha256_file(dst / rel) for rel in REPO_FILES}
 
 
-def restore_files(run):
-    src = run.dir / "stash"
+def restore_files(run, src=None):
+    src = src or (run.dir / "stash")
     for rel in REPO_FILES:
         shutil.copy2(src / rel, COPY / rel)
     return {rel: sha256_file(COPY / rel) for rel in REPO_FILES}
+
+
+def restore_files_from(run, source):
+    return restore_files(run, source)
 
 
 # --------------------------------------------------------------------------- #
@@ -295,13 +301,6 @@ def nets_from_protel2(text):
                                   parts[2] if len(parts) > 2 else ""))
     nets.pop("DESIGNATOR", None)
     return nets
-
-
-def pads_by_net(pads):
-    m = {}
-    for p in pads:
-        m.setdefault(p["net"], []).append(p["key"])
-    return m
 
 
 def pad_net_map(pads):
@@ -405,28 +404,27 @@ def main():
         if any(orig_diff.values()):
             raise RuntimeError("original project is not pristine; aborting before any write")
 
+        copy = tree_hashes(COPY)
+        copy_diff = diff_hashes(copy, baseline)
+        run.log(f"  working copy: changed={copy_diff['changed']} -> "
+                f"{'PRISTINE' if not any(copy_diff.values()) else 'dirty'}")
         if args.mode == "rollback-only":
-            run.log("  mode=rollback-only: restoring the working copy and stopping")
-            restore_files(run)
-        else:
-            copy = tree_hashes(COPY)
-            copy_diff = diff_hashes(copy, baseline)
-            run.log(f"  working copy: changed={copy_diff['changed']} -> "
-                    f"{'PRISTINE' if not any(copy_diff.values()) else 'dirty'}")
-            if any(copy_diff.values()):
-                run.log("  restoring working copy from the verified baseline first")
-                if not (run.dir / "stash").exists():
-                    raise RuntimeError("working copy is dirty but no stash exists for this run")
+            if not any(copy_diff.values()):
+                run.log("  mode=rollback-only: the working copy already IS the baseline, nothing to restore")
+            else:
+                run.log("  mode=rollback-only: restoring the working copy from the pristine original project")
+                result["stages"]["stash"] = stash_from_original(run)
                 restore_files(run)
-            result["stages"]["stash"] = stash_files(run)
-
-        if args.mode == "rollback-only":
             final = tree_hashes(COPY)
             fd = diff_hashes(final, baseline)
             result["stages"]["rollback"] = {"hashes": final, "diff": fd, "ok": not any(fd.values())}
             run.log(f"  rollback-only result: {'BASELINE RESTORED' if not any(fd.values()) else 'MISMATCH'}")
-            ok = not any(fd.values())
-            return finish(run, result, ok)
+            return finish(run, result, not any(fd.values()))
+        if any(copy_diff.values()):
+            run.log("  restoring the working copy from the hash-verified original project first")
+            restore_files_from(run, ORIGINAL)
+        # One stash source: the original project, hash-verified pristine above.
+        result["stages"]["stash"] = stash_from_original(run)
 
         # ---------------- stage 1: baseline read -------------------------- #
         run.log("\n[1] open headless + read baseline")
