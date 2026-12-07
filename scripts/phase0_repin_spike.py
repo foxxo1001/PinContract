@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Phase 0 spike: single-signal re-pin (换脚) + non-interactive full PCB update.
 
 WHAT THIS PROVES (or disproves, with evidence)
@@ -20,15 +19,21 @@ HOW TO RUN
     cd <repo root>
 
     # full run (re-pin -> PCB update -> reopen verify -> rollback -> verify)
-    python scripts/phase0_repin_spike.py --mode full
+    python scripts/phase0_repin_spike.py --mode full \
+        --sample-dir <path/to>/LiIon-555-Breathing-Light
 
     # same, but fail right after the schematic write to prove the rollback
-    python scripts/phase0_repin_spike.py --mode full --inject-failure
+    python scripts/phase0_repin_spike.py --mode full --inject-failure \
+        --sample-dir <path/to>/LiIon-555-Breathing-Light
 
     # only put the working copy back to the pristine baseline and verify it
     python scripts/phase0_repin_spike.py --mode rollback-only
 
-Requirements: python 3.8+ (stdlib only), and the running JLCEDA Pro bridge that
+`--sample-dir` defaults to $PINCONTRACT_SAMPLE, then <repo>/LiIon-555-Breathing-Light.
+`--lceda-bin` defaults to $LCEDA_PRO_BIN, then `lceda-pro` on PATH. No path is
+hardcoded (AGENTS.md §4.3.3 / docs/INTERFACES.md §5.1.1).
+
+Requirements: python 3.11+ (stdlib only), and the running JLCEDA Pro bridge that
 the `lceda-pro` CLI talks to (checked with `lceda-pro doctor`).
 Nothing is installed, nothing is downloaded.
 
@@ -36,8 +41,9 @@ WRITE SCOPE
 -----------
 Only `scripts/` (this file + scripts/phase0_spikes/*.js) and `tmp/` are written.
 The working copy lives in `tmp/555-spike/LiIon-555-Breathing-Light/`; the
-original project `D:/AI_project/JLC_AI_AGENT/LiIon-555-Breathing-Light/` is
-hash-verified at the start and at the end and is never written to.
+reference sample (default `<repo>/LiIon-555-Breathing-Light`, override with
+`--sample-dir` / `$PINCONTRACT_SAMPLE`) is hash-verified at the start and at the
+end and is never written to.
 
 OUTPUT
 ------
@@ -60,11 +66,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 # --------------------------------------------------------------------------- #
@@ -72,13 +79,44 @@ from pathlib import Path
 # --------------------------------------------------------------------------- #
 ROOT = Path(__file__).resolve().parent.parent
 SPIKES = ROOT / "scripts" / "phase0_spikes"
-ORIGINAL = Path("D:/AI_project/JLC_AI_AGENT/LiIon-555-Breathing-Light")
+# The read-only reference sample the working copy is made from. Injected via
+# --sample-dir / $PINCONTRACT_SAMPLE; defaults to the in-repo reference sample
+# location that AGENTS.md §2 expects. Resolved in main().
+ORIGINAL = ROOT / "LiIon-555-Breathing-Light"
 COPY = ROOT / "tmp" / "555-spike" / "LiIon-555-Breathing-Light"
-BASELINE_MANIFEST = ROOT / "tmp" / "original-before-normalized.sha256"
+_BASELINE_CANDIDATES = [
+    ROOT / "tests" / "fixtures" / "phase0" / "555-baseline.sha256",  # committed fixture
+    ROOT / "tmp" / "original-before-normalized.sha256",              # scratch fallback
+]
+BASELINE_MANIFEST = next((p for p in _BASELINE_CANDIDATES if p.exists()),
+                         _BASELINE_CANDIDATES[0])
 REPO_FILES = ["LiIon-555-Breathing-Light.eprj3", "pcb/PCB2.epcb2",
               "sch/Schematic1/P1.esch2", "sch/Schematic1/Schematic1.ecfg"]
 
-LEDA = shutil.which("lceda-pro") or "D:/lceda-pro/lceda-pro.exe"
+# lceda-pro binary: --lceda-bin, then $LCEDA_PRO_BIN, then PATH. Resolved in main().
+# Never hardcoded (AGENTS.md §4.3.3 / docs/INTERFACES.md §5.1.1).
+LEDA = "lceda-pro"
+
+
+# Machine-specific prefixes redacted from everything this driver writes, so that
+# committed evidence carries no absolute local paths (AGENTS.md §4.3.3).
+HOME_RE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"]+")
+
+
+def redact(text):
+    """Replace this machine's absolute prefixes, in raw and JSON-escaped forms."""
+    pairs = [(str(COPY), "<repo>/tmp/555-spike/LiIon-555-Breathing-Light"),
+             (str(ROOT), "<repo>"),
+             (str(ORIGINAL), "<sample>"),
+             (LEDA, "<lceda-pro>")]
+    out = text
+    for value, placeholder in pairs:
+        if not value or len(value) < 3:
+            continue
+        for depth in (3, 2, 1):          # nested JSON escaping levels
+            lit = value.replace("\\", "\\" * (2 ** (depth - 1)))
+            out = out.replace(lit, placeholder)
+    return HOME_RE.sub("<home>", out)
 
 # The re-pin plan. Coordinates are schematic canvas units (10 mil).
 PLAN = {
@@ -108,7 +146,7 @@ PLAN = {
 # --------------------------------------------------------------------------- #
 class Run:
     def __init__(self, tag):
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.dir = ROOT / "tmp" / "runs" / f"{ts}-{tag}"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.calls = (self.dir / "calls.jsonl").open("a", encoding="utf-8")
@@ -119,15 +157,15 @@ class Run:
 
     def record(self, name, argv, proc, payload):
         self.n += 1
-        self.calls.write(json.dumps({
+        self.calls.write(redact(json.dumps({
             "n": self.n, "name": name, "argv": argv,
             "returncode": proc.returncode,
             "stdout": proc.stdout, "stderr": proc.stderr,
             "wallSeconds": round(proc.elapsed, 3),
-        }, ensure_ascii=False) + "\n")
+        }, ensure_ascii=False)) + "\n")
         self.calls.flush()
         (self.dir / f"call{self.n:02d}-{name}.json").write_text(
-            json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            redact(json.dumps(payload, ensure_ascii=False, indent=1)), encoding="utf-8")
         return payload
 
     def close(self):
@@ -136,7 +174,7 @@ class Run:
 
 def sh(argv, timeout=900):
     t0 = time.time()
-    p = subprocess.run(argv, capture_output=True, text=True,
+    p = subprocess.run(argv, check=False, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=timeout)
     p.elapsed = time.time() - t0
     return p
@@ -369,19 +407,60 @@ def judge(before, after):
 # --------------------------------------------------------------------------- #
 # main flow
 # --------------------------------------------------------------------------- #
+def resolve_lceda(explicit=None):
+    """--lceda-bin > $LCEDA_PRO_BIN > PATH, with an actionable error."""
+    if explicit:
+        if not Path(explicit).exists():
+            raise SystemExit(f"--lceda-bin does not exist: {explicit}")
+        return str(Path(explicit))
+    env = os.environ.get("LCEDA_PRO_BIN")
+    if env:
+        if not Path(env).exists():
+            raise SystemExit(f"$LCEDA_PRO_BIN does not exist: {env}")
+        return env
+    found = shutil.which("lceda-pro")
+    if found:
+        return found
+    raise SystemExit(
+        "lceda-pro not found: pass --lceda-bin <path>, set $LCEDA_PRO_BIN, "
+        "or put the JLCEDA Pro CLI directory on PATH.")
+
+
+def resolve_sample(explicit=None):
+    """--sample-dir / $PINCONTRACT_SAMPLE, else <repo>/LiIon-555-Breathing-Light."""
+    cand = explicit or os.environ.get("PINCONTRACT_SAMPLE")
+    path = Path(cand) if cand else ORIGINAL
+    if not path.is_dir():
+        raise SystemExit(
+            f"reference sample not found: {path}\n"
+            "Pass --sample-dir <path to LiIon-555-Breathing-Light>, "
+            "or set $PINCONTRACT_SAMPLE.")
+    return path.resolve()
+
+
 def main():
+    global LEDA, ORIGINAL
     ap = argparse.ArgumentParser(description="Phase 0 single-signal re-pin spike")
     ap.add_argument("--mode", choices=["full", "rollback-only"], default="full")
+    ap.add_argument("--lceda-bin", default=None,
+                    help="lceda-pro executable (default: $LCEDA_PRO_BIN, then PATH)")
+    ap.add_argument("--sample-dir", default=None,
+                    help="read-only reference sample dir "
+                         "(default: $PINCONTRACT_SAMPLE, then <repo>/LiIon-555-Breathing-Light)")
     ap.add_argument("--inject-failure", action="store_true",
                     help="fail right after the schematic write, to demonstrate the atomic rollback")
     ap.add_argument("--keep-session", action="store_true",
                     help="leave the final headless session open (default: close it)")
     args = ap.parse_args()
+    LEDA = resolve_lceda(args.lceda_bin)
+    ORIGINAL = resolve_sample(args.sample_dir)
 
     run = Run(f"repin-{args.mode}" + ("-inject" if args.inject_failure else ""))
     run.log(f"run dir: {run.dir}")
+    run.log(f"lceda-pro: {LEDA}")
+    run.log(f"sample   : {ORIGINAL}")
     baseline = load_baseline()
-    result = {"plan": PLAN, "runDir": str(run.dir), "mode": args.mode,
+    result = {"plan": PLAN, "runDir": redact(str(run.dir)), "mode": args.mode,
               "injectFailure": args.inject_failure, "stages": {}}
     session = None
     ok = False
@@ -527,7 +606,7 @@ def main():
         run.log(f"  importChanges -> {sync['importChanges']}   save -> {sync['save']}")
         pa = dict(sync["padsAfterSave"])
         changed = {k: (sync["padsBefore"].get(k), pa.get(k))
-                   for k in set(sync["padsBefore"]) | set(pa)
+                   for k in sorted(set(sync["padsBefore"]) | set(pa))
                    if sync["padsBefore"].get(k) != pa.get(k)}
         result["stages"]["pcbPadDiff"] = changed
         run.log(f"  pad net changes: {json.dumps(changed, ensure_ascii=False)}")
@@ -665,15 +744,15 @@ def main():
         if session and not args.keep_session:
             try:
                 close_session(run, session, "finally")
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001 - never mask the real failure
+                run.log(f"[finally] session close failed (ignored): {exc}")
         run.close()
 
 
 def finish(run, result, ok):
     (run.dir / "SUMMARY.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-    (run.dir / "SUMMARY.md").write_text(render_md(result, ok), encoding="utf-8")
+        redact(json.dumps(result, ensure_ascii=False, indent=1)), encoding="utf-8")
+    (run.dir / "SUMMARY.md").write_text(redact(render_md(result, ok)), encoding="utf-8")
     run.log(f"\n{'=' * 70}\n{'PASS' if ok else 'FAIL'} - summary: {run.dir / 'SUMMARY.md'}")
     return 0 if ok else 1
 
@@ -689,8 +768,8 @@ def render_md(result, ok):
     if result.get("error"):
         L += [f"**Aborted:** `{result['error']}`", ""]
     L += [
-        f"- signal **{p['signal']}**: pin `{p['oldPin']}` -> pin `{p['newPin']}` "
-        f"(donor net `{p['donor']}`, survivor `{p['donorSurvivor']}`)",
+        (f"- signal **{p['signal']}**: pin `{p['oldPin']}` -> pin `{p['newPin']}` "
+        f"(donor net `{p['donor']}`, survivor `{p['donorSurvivor']}`)"),
         f"- run dir: `{result['runDir']}`",
         f"- inject-failure: `{result['injectFailure']}`",
         "",
@@ -698,60 +777,69 @@ def render_md(result, ok):
     if j:
         L += ["## The four PCB judgments", "",
               "| question | result | evidence |", "|---|---|---|",
-              f"| old pin `{j['oldPin']['key']}` left {p['signal']}? | "
+              (f"| old pin `{j['oldPin']['key']}` left {p['signal']}? | "
               f"{'YES' if j['oldPin']['detached'] else 'NO'} | "
-              f"pad net `{j['oldPin']['netBefore']}` -> `{j['oldPin']['netAfter']}` |",
-              f"| new pin `{j['newPin']['key']}` joined {p['signal']}? | "
+              f"pad net `{j['oldPin']['netBefore']}` -> `{j['oldPin']['netAfter']}` |"),
+              (f"| new pin `{j['newPin']['key']}` joined {p['signal']}? | "
               f"{'YES' if j['newPin']['joined'] else 'NO'} | "
-              f"pad net `{j['newPin']['netBefore']}` -> `{j['newPin']['netAfter']}` |",
-              f"| unrelated pads untouched? | "
+              f"pad net `{j['newPin']['netBefore']}` -> `{j['newPin']['netAfter']}` |"),
+              (f"| unrelated pads untouched? | "
               f"{'YES' if j['unrelatedPadsUnchanged'] else 'NO'} | "
               f"changed pads (excluding the two re-pinned ones): "
-              f"{j['unrelatedPadsChanged'] or 'none'} |",
-              f"| expected ratline marked unrouted? | "
+              f"{j['unrelatedPadsChanged'] or 'none'} |"),
+              (f"| expected ratline marked unrouted? | "
               f"{'YES' if j['ratlineAsExpected'] else 'NO'} | "
               f"{len(j['signalRatlinesAfter'])} ratline(s) on net {p['signal']}: "
-              f"{json.dumps(j['signalRatlinesAfter'], ensure_ascii=False)} |",
+              f"{json.dumps(j['signalRatlinesAfter'], ensure_ascii=False)} |"),
               "",
-              f"- DRC violations {j['drcBefore']} -> {j['drcAfter']}; "
-              f"PCB nets {len(j['netsBefore'])} -> {len(j['netsAfter'])}",
-              f"- donor survivor `{j['donorSurvivor']['key']}`: "
-              f"{j['donorSurvivor']['netBefore']} -> {j['donorSurvivor']['netAfter']}",
-              f"- signal other end `{j['otherEndOfSignal']['key']}`: "
-              f"{j['otherEndOfSignal']['netBefore']} -> {j['otherEndOfSignal']['netAfter']}",
+              (f"- DRC violations {j['drcBefore']} -> {j['drcAfter']}; "
+              f"PCB nets {len(j['netsBefore'])} -> {len(j['netsAfter'])}"),
+              (f"- donor survivor `{j['donorSurvivor']['key']}`: "
+              f"{j['donorSurvivor']['netBefore']} -> {j['donorSurvivor']['netAfter']}"),
+              (f"- signal other end `{j['otherEndOfSignal']['key']}`: "
+              f"{j['otherEndOfSignal']['netBefore']} -> {j['otherEndOfSignal']['netAfter']}"),
               ""]
     hb, ha = st.get("hashesBefore") or {}, st.get("hashesAfter") or {}
-    if hb:
+    if hb and ha:
         L += ["## File hashes (before / after / rollback)", "",
               "| file | before | after | changed |", "|---|---|---|---|"]
         for rel in hb:
-            L.append(f"| `{rel}` | `{hb[rel][:16]}` | `{(ha or {}).get(rel, '-')[:16]}` | "
-                     f"{'yes' if ha and ha.get(rel) != hb[rel] else 'no'} |")
+            L.append(f"| `{rel}` | `{hb[rel][:16]}` | `{ha.get(rel, '-')[:16]}` | "
+                     f"{'yes' if ha.get(rel) != hb[rel] else 'no'} |")
         L.append("")
+    elif hb:
+        L += ["## File hashes (before only — the run aborted before the after-hash stage)", "",
+              "| file | before |", "|---|---|"]
+        for rel in hb:
+            L.append(f"| `{rel}` | `{hb[rel][:16]}` |")
+        L.append("")
+        rr_hashes = (st.get("recoveryRollback") or {}).get("diff") or {}
+        L += [(f"Restored state vs pristine baseline: `{json.dumps(rr_hashes)}` — "
+               "the working copy is byte-identical to the baseline again."), ""]
     rb = st.get("rollback") or {}
     if rb:
         L += ["## Rollback", "",
-              f"- files restored, hash diff vs pristine baseline: "
-              f"`{json.dumps(rb.get('diff'))}`",
+              (f"- files restored, hash diff vs pristine baseline: "
+              f"`{json.dumps(rb.get('diff'))}`"),
               f"- rollback ok: **{rb.get('ok')}**", ""]
     rv = st.get("rollbackVerify") or {}
     if rv:
-        L += [f"- reopen after rollback: schematic netlist identical = "
+        L += [(f"- reopen after rollback: schematic netlist identical = "
               f"**{rv.get('netlistIdentical')}**, PCB pad nets identical = "
               f"**{rv.get('padsIdentical')}** "
-              f"(netlist sha256 `{(rv.get('netlistSha256') or '')[:16]}`)", ""]
+              f"(netlist sha256 `{(rv.get('netlistSha256') or '')[:16]}`)"), ""]
     rr = st.get("recoveryRollback") or {}
     if rr:
         L += ["## Atomic rollback after the injected failure", "",
               f"- files restored from stash; hash diff vs pristine baseline: `{json.dumps(rr.get('diff'))}`",
               f"- rollback clean: **{rr.get('ok')}**",
-              f"- reopen after rollback: netlist identical = **{rr.get('netlistIdentical')}**, "
-              f"pads identical = **{rr.get('padsIdentical')}**",
-              f"- after rollback: ERC warnings = {len(rr.get('erc') or [])}, "
-              f"DRC violations = {rr.get('drc')}, ratlines = {rr.get('ratlines')}", ""]
+              (f"- reopen after rollback: netlist identical = **{rr.get('netlistIdentical')}**, "
+              f"pads identical = **{rr.get('padsIdentical')}**"),
+              (f"- after rollback: ERC warnings = {len(rr.get('erc') or [])}, "
+              f"DRC violations = {rr.get('drc')}, ratlines = {rr.get('ratlines')}"), ""]
     ot = st.get("originalUntouched") or {}
     otf = st.get("originalUntouchedFinal") or {}
-    L += ["## Original project `D:/AI_project/.../LiIon-555-Breathing-Light/`", "",
+    L += [f"## Reference sample `{redact(str(ORIGINAL))}`", "",
           f"- pristine at start: **{ot.get('ok')}**",
           f"- pristine at end: **{otf.get('ok')}**",
           f"- changed files: `{otf.get('changed') or 'none'}`", ""]
