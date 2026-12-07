@@ -40,10 +40,19 @@
 
 > **红线提醒（AGENTS.md §4.1）**：未跑通本阶段并回填 `docs/INTERFACES.md` §8 前，**禁止**凭臆测编写上层 `remap` 业务写入代码。
 
-- [ ] **T0.4** 验证本机 `lceda-pro 4.1.126` 环境与 555 只读参考样板网表/检查导出链路（前置探测）
+- [x] **T0.4** 验证本机 `lceda-pro 4.1.126` 环境与 555 只读参考样板网表/检查导出链路（前置探测）
   - 依赖：Gate 0、`LCEDA_PRO_BIN`、本地只读参考样板目录（环境变量 `PINCONTRACT_555_SAMPLE_DIR` 指向**含 `.eprj3` 入口文件的样板根目录**，默认路径为 `<repo>/LiIon-555-Breathing-Light`，内含 `LiIon-555-Breathing-Light.eprj3`；PowerShell 设置示例：`$env:PINCONTRACT_555_SAMPLE_DIR = "<repo>\LiIon-555-Breathing-Light"`）
   - 产出：`scripts/spike_555_export.py`（仅在临时副本目录操作）、实测日志
   - 验收证据：`lceda-pro doctor` 返回版本 `>= 4.1.126`；成功定位 `$env:PINCONTRACT_555_SAMPLE_DIR\LiIon-555-Breathing-Light.eprj3` 并在临时副本导出 `.enet` 与原生检查 JSON，原始只读 555 样本目录逐文件原始字节 SHA-256 零变化。
+  - 进展（2026-12-07，555 只读参考样板副本实测；本项验收证据已全部满足，**已勾选**）：
+    - `lceda-pro doctor` 返回 `connected: true` / `bridgeVersion 4.1.126.e878aa07` / `versionMatch: true`。
+    - 在临时副本上完成 headless 打开与**文件级 `.enet` 导出**：`sch_ManufactureData.getNetlistFile` / `pcb_ManufactureData.getNetlistFile` → `sys_FileSystem.saveFileToFileSystem`，实际落盘三个文件（107502 / 41976 / 77572 字节，`File.size` 与磁盘字节逐一相等）。
+    - **原生检查 JSON**：`sch_Drc.check` + `pcb_Drc.getDrcResult()` → `native-checks.json`（ERC 1 条 `warn / ATTRMATCHCODE`、DRC `passed` 0 条）。
+    - 内容交叉校验：`sch-PROTEL2.enet` 与内存 `sch_Netlist.getNetlist(PROTEL2)` 逐字符相等，其 SHA-256 `b9d5fb2ec6c2e284…` 与换脚夹具记录的基线网表哈希完全相同；两份 JLCEDA 格式导出与样本自带交付物 `exports/555-Schematic.enet` / `exports/555-PCB.enet` 逐行对比**仅路径派生的 `projectId` 一行不同**。
+    - 写入可以证实不是静默 no-op：`File.size` = 磁盘字节、`existsPathInFileSystem` 为真，且反向对照（写入不存在的目录）返回 `false`。
+    - 只读样本目录开工与收工均 **15/15 逐文件原始字节 SHA-256 一致**；临时副本导出前后同为基线。
+    - 证据：[tests/fixtures/phase0/repin-full/netlist-export/](../tests/fixtures/phase0/repin-full/netlist-export/)、[docs/PHASE0_SPIKE_REPORT.md §1.1](./PHASE0_SPIKE_REPORT.md)；复现命令 `python scripts/phase0_repin_spike.py --mode export-netlist`。
+    - 实现落在 `scripts/phase0_repin_spike.py` + `scripts/phase0_spikes/`，取代本行原产出的 `scripts/spike_555_export.py` 命名；样本目录用 `--sample-dir` / `$env:PINCONTRACT_555_SAMPLE_DIR` 注入。
 - [ ] **T0.5** 查实 `lceda-pro` 内部 JS API 并搭建最小真实 ESP32-S3 单页样板 + 可编译 ESP-IDF 固件（对齐 PRD Story 0 第 214 行）
   - 依赖：T0.4
   - 产出：`scripts/lceda_js/` 最小 Spike 脚本、最小真实 ESP32-S3 单页 `.eprj3`（含 LED/I2C/按键等已布线外设）与可编译 ESP-IDF 固件骨架（`board_pins.h` + `CMakeLists.txt`，落位 `examples/esp32s3-demo/`）、更新 `docs/INTERFACES.md` §8
@@ -52,6 +61,12 @@
   - 依赖：T0.5
   - 产出：Phase 0 Spike 验收报告（含真实 ESP32-S3 样板前后 `.enet` Diff、走线对比、重开 ERC/PCB JSON 与 ESP-IDF 固件编译校验记录）
   - 验收证据：自动化比对证明**旧脚脱网、新脚入网、其余端点与无关走线不变**；重开后预期飞线正确标记为「待布线（Expected Unrouted）」；旧脚残线真实 DRC 行为已记录并沉淀为校验规则；同步更新后固件编译验证通过。
+  - 进展（2026-12-07，已在 555 只读参考样板副本上先行打通 EDA 侧全链路；本项**仍未勾选**）：
+    - 闭环已跑通：改网络标号 → `pcb_Document.importChanges(undefined, true)` + `pcb_Document.save()` 非交互全量更新 PCB → `session close --destroy true` 后重开读回校验。
+    - 换脚事实：`CHG_LED_A` 由 `R4-2`（旧脚）换到 `U1-5`（新脚），被借网络 `PROG` 的幸存脚 `R3-1` 保持不变。
+    - 四项自动化比对全过：旧脚脱网（焊盘网络 `CHG_LED_A` → 空）、新脚入网（`PROG` → `CHG_LED_A`）、其余 102 个焊盘中**除目标两脚外零变化**、`CHG_LED_A` 新增 **1 条** 253.21 单位待布线飞线。
+    - 重开后 DRC 0→5、ERC 1→3，已逐条归因（旧脚残线 + 新脚未布线），明细与「原理图写完后注入失败 → 100% 原子回滚」证据见 [docs/PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md) 与 [tests/fixtures/phase0/](../tests/fixtures/phase0/)。
+  - **未完成（故不勾选）**：本项要求跑在**真实 ESP32-S3 单页样板**上，并含前后 `.enet` Diff、走线对比与 **ESP-IDF 固件编译校验**；555 样板的不是 ESP32-S3 样板、也没有固件可编译。待 T0.5 的样板与固件就位后用同一脚本复跑即可（已用 `--sample-dir` 参数化，换样本无需改代码）。
 
 ---
 
