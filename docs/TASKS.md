@@ -86,10 +86,12 @@
   - 依赖：Gate 0
   - 产出：`src/tools/tx/snapshot.py`、`tests/rollback/`
   - 验收证据：故障注入单测证明 `.eprj3`、固件与 `pin_contract.yaml` 100% 逐文件 SHA-256 还原，`manifest.json` 状态正确跃迁。
+  - 路径验收需覆盖 `--constraints-dir` 指向工作区根时的默认快照回退，以及环境变量和系统缓存候选重叠时的 `Exit 10` 零写入拦截。见 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议)。
 - [ ] **T2.3** 实现 `pincontract sync`（默认 Dry-Run、单边同步、编译验证、基线推进与 `CONFLICT_DIVERGED` 三方裁决）
   - 依赖：T1.4、T2.1、T2.2
   - 产出：`src/cli/sync.py`、`tests/sync/`
   - 验收证据：Case 2（HW→FW 单边同步）通过编译且三方对齐；Case 5（双边异值冲突）返回 Exit 3 且零写入；`--resolve` 四种裁决路径单测全绿。
+  - 混合批次应注入 `COMMITTED` 后的缓存 I/O 失败，验证 `Exit 8` 如实报告已提交文件、成功计划及逐信号失败，并验证 Dry-Run 重试可从已提交状态取得计划。见 [INTERFACES.md §2.2](./INTERFACES.md#22-pincontract-sync硬件单边变更同步固件--双边冲突裁决)。
 
 ---
 

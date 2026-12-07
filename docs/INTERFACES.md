@@ -23,6 +23,7 @@
   - `firmware_pin_header` 及 `firmware_project_dir` 目录树；
   - `pin_contract.yaml` 基线文件路径；
   - `--constraints-dir`（默认 `configs/mcu/`）及 `configs/` 下配置文件。
+- **路径校验规则**。候选与上述集合的每个条目均按 `realpath` 解析（待创建路径先解析已存在的祖先），再按文件系统规则逐路径分量比较。候选与任一条目重合或落入受保护目录树即视为重叠。候选为目录时，包含任一受保护条目也视为重叠。
 - **全局参数**（`audit` / `sync` / `remap` / `guardrail` 共享；`init` 专属规则见 §2.5）：
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -31,7 +32,7 @@
 | `--constraints-dir <path>` | `string` | 否 | `./configs/mcu` | 芯片约束库 YAML 目录 |
 | `--lceda-bin <path>` | `string` | 否 | `$env:LCEDA_PRO_BIN` 或 `PATH` 中 `lceda-pro` | 覆盖 `lceda-pro` 可执行文件路径（禁止硬编码） |
 | `--format <value>` | `enum` | 否 | `json` | 输出格式：`json` \| `markdown` |
-| `--output <path>` | `string` | 否 | `null` | **仅限 `audit`/`sync`/`remap`/`guardrail` 导出渲染报告**。落盘前必须校验 `realpath(output)` **不重合且不位于**任一受保护制品路径内部；若重合/落入受保护目录，**立即拒绝执行且零写入**，返回 `Exit 10`（`error.code = "PROTECTED_OUTPUT_PATH"`）。写独立报告文件不计入受保护制品写入（`writes_performed` 仍按受保护制品是否修改判定） |
+| `--output <path>` | `string` | 否 | `null` | **仅限 `audit`/`sync`/`remap`/`guardrail` 导出渲染报告**。落盘前按 §1.1 的完整受保护制品路径集合校验。若重叠，立即拒绝执行且零写入，返回 `Exit 10`（`error.code = "PROTECTED_OUTPUT_PATH"`）。独立报告落盘不计入 `writes_performed` |
 | `--verbose` | `boolean` | 否 | `false` | 输出详细诊断日志到 `stderr` |
 | `--quiet` | `boolean` | 否 | `false` | 抑制非错误 `stderr` 日志 |
 
@@ -42,13 +43,14 @@
 | 退出码 | 常量名 | 含义 | 允许的受保护制品写入条件 |
 | :---: | :--- | :--- | :--- |
 | `0` | `OK` | 执行成功（`audit` 无超阈值告警；`sync`/`remap` Dry-Run 产出计划或确认写入并全量验签通过；`guardrail` 判定 `ALLOW`；`init` 成功写出初始基线） | 仅以下两类显式操作允许 `writes_performed: true`：<br>1) `sync` / `remap` 传入 `--apply --confirm` 且全部校验通过；<br>2) `init` 写出目标 `pin_contract.yaml`（新建或 `--force --confirm` 覆写，绝不触碰 `.eprj3` 与固件）。其余场景恒为 `false` |
-| `1` | `INTERNAL_ERROR` | 未捕获内部异常 | 不保证（若发生在写入事务内须先执行回滚） |
+| `1` | `INTERNAL_ERROR` | 未捕获内部异常 | `false`（事务内的异常须先回滚，回滚失败返回 `Exit 7`） |
 | `2` | `AUDIT_FINDINGS_P0` | `audit` 检出至少 1 条达到 `--fail-on` 阈值的告警（默认 `P0`） | `false`（强制零写入） |
 | `3` | `CONFLICT_REQUIRES_RESOLUTION` | 检出三方双边异值冲突（`CONFLICT_DIVERGED`），已阻断自动覆盖等待裁决 | `false`（强制零写入） |
 | `4` | `GUARDRAIL_BLOCKED` | 命中确定性护栏（锁定脚、电源/地、芯片物理非法约束等），已硬拦截 | `false`（强制零写入） |
 | `5` | `NEEDS_CLARIFICATION` | 目标引脚已占用、需人工确认或需求欠约束，停止写入并主动追问 | `false`（强制零写入） |
 | `6` | `APPLY_FAILED_ROLLED_BACK` | 写入或写后校验（CLI / ERC / PCB / 编译）失败，已销毁 EDA 会话、完成 100% 原子回滚并经逐文件原始字节 SHA-256 验签通过 | `false`（受保护磁盘状态与写前 100% 一致） |
 | `7` | `ROLLBACK_FAILED_CRITICAL` | 写入失败且原子回滚验签失败、存在多余残留文件或无法确认 EDA 会话已销毁（最高危异常，需人工按快照恢复） | 可能处于部分修改/脏状态（`writes_performed: true`） |
+| `8` | `DELEGATED_PLAN_FAILED_AFTER_COMMIT` | `sync --apply --confirm` 已提交，至少一项委托计划未能生成或落盘 | `true`（固件补丁与基线已按批次提交，见 §2.2） |
 | `10` | `INVALID_INPUT_OR_SCHEMA` | CLI 参数错误、未知子命令、路径冲突（如 `PROTECTED_OUTPUT_PATH`）、目标已存在未授权覆盖、计划输入过期、缺失/歧义文件或 YAML/JSON Schema 校验失败 | `false`（强制零写入） |
 | `11` | `EDA_BRIDGE_UNAVAILABLE` | `lceda-pro` 缺失、版本 `< 4.1.126`、桥接服务不可达或会话无法打开 | `false`（强制零写入） |
 | `12` | `TOOLCHAIN_UNAVAILABLE` | 固件编译/语法验证工具链不可用（且未显式指定可用替代模式） | `false`（强制零写入） |
@@ -75,13 +77,14 @@
 
 | 退出码 | 允许的 `status` | `writes_performed` | `data` 契约要求 | `error` 要求 |
 | :---: | :--- | :---: | :--- | :--- |
-| `0` | `"ok"` / `"dry_run"` / `"applied"` | Dry-Run/只读=`false`；Apply/`init`=`true` | 完整子命令 Schema | `null` |
+| `0` | `"ok"` / `"dry_run"` / `"applied"` | 受保护制品已持久化修改的 Apply/`init`=`true`，其余为 `false` | 完整子命令 Schema | `null` |
 | `2` | `"findings"` | `false` | 完整 `audit` Schema | `null` |
 | `3` | `"conflict"` | `false` | 完整 `sync`/`remap` Schema（`conflicts` 非空） | 非 `null`（`code: "THREE_WAY_CONFLICT"`） |
 | `4` | `"blocked"` | `false` | 完整子命令 Schema（含 `blocked_by`/`changes`） | 非 `null`（`code: "GUARDRAIL_BLOCKED"`） |
 | `5` | `"needs_clarification"` | `false` | 完整子命令 Schema（`clarification_questions` 非空） | 非 `null`（`code: "NEEDS_CLARIFICATION"`） |
 | `6` | `"rolled_back"` | `false` | 完整 `sync`/`remap`/`init` Schema（`snapshot.rollback_verified == true`；`file_hashes_after` 的 4 项哈希字段及 `eprj3_file_count` 与 `file_hashes_before` 逐项相等，且 `file_hashes_after.integrity_anomalies == []`，见 §2.5） | 非 `null`（写明触发回滚的根因 `code`） |
 | `7` | `"error"` | `true`（磁盘可能已脏） | 完整回滚诊断 Schema（含 `snapshot` 与 `PostFileHashes` 实测哈希及 `integrity_anomalies`，见 §2.5） | 非 `null`（`code: "ROLLBACK_FAILED_CRITICAL"`） |
+| `8` | `"error"` | `true` | 仅 `sync`，返回完整 `data`（`mode: "apply"`、`snapshot.status: "COMMITTED"`、`delegated_plan_failures` 非空，见 §2.2） | 非 `null`（`code: "DELEGATED_PLAN_FAILED_AFTER_COMMIT"`，`details.contract_path` 为已提交基线的绝对 POSIX 路径） |
 | `10` / `11` / `12` / `13` / `1` | `"error"` | `false`（`Exit 1` 若在事务内须先回滚） | **最小错误上下文对象**（如 `{ "missing_path": "..." }`、`{ "raw_subcommand": "..." }` 或 `{}`），不强制子命令完整业务字段 | 非 `null`（明确具体 `code` 与 `details`） |
 
 #### 缺失输入与未知子命令 JSON 输出示例
@@ -199,18 +202,24 @@
 | `--verify-cmd <cmd>` | `string` | 否 | `null` | 自定义固件编译校验命令（覆盖默认命令） |
 | `--export-netlist` | `boolean` | 否 | `false` | 同步前是否经 `lceda-pro` 在副本中刷新 `.enet` |
 
-**可能退出码**：`0`、`3`（双边冲突未裁决）、`4`（新脚命中 P0 硬拦截）、`5`（新脚触发 `CLARIFY` 需人工确认）、`6`（编译或写入失败且已 100% 回滚）、`7`（回滚失败）、`10`、`11`、`12`、`1`。
+**可能退出码**包括 `0`、`3`（双边冲突未裁决）、`4`（新脚命中 P0 硬拦截）、`5`（新脚触发 `CLARIFY` 需人工确认）、`6`（编译或写入失败且已 100% 回滚）、`7`（回滚失败）、`8`（已提交，委托计划生成或落盘失败）、`10`、`11`、`12`、`1`。
 
 **多信号混合阻断退出码优先级**（任一阻断命中即**整批零写入**，同时在 `data` 中完整返回全部信号状态供一次排障）：
 1. 前置输入/Schema/环境错误 → `Exit 10` / `11` / `12`（最高优先，直接退出）
 2. 存在任一待同步信号 `safety_check.decision == "BLOCK"` → **`Exit 4`（`status: "blocked"`）**
 3. 无 `BLOCK`，但存在任一未裁决 `CONFLICT_DIVERGED` → **`Exit 3`（`status: "conflict"`）**
 4. 无 `BLOCK` 且无未裁决冲突，但存在任一待同步信号 `safety_check.decision == "CLARIFY"` → **`Exit 5`（`status: "needs_clarification"`）**
-5. 全部可执行项合法 → Dry-Run 返回 `Exit 0`（`status: "dry_run"`，零写入）；`--apply --confirm` 执行事务写盘与编译验证（成功 `Exit 0` / `status: "applied"`；失败回滚 `Exit 6`；回滚异常 `Exit 7`）。
+5. 全部可执行项合法 → Dry-Run 成功时返回 `Exit 0`（`status: "dry_run"`，受保护制品零写入）。`--apply --confirm` 执行事务写盘与编译验证，事务失败按回滚结果返回 `Exit 6/7`。事务提交及后续委托计划均成功时返回 `Exit 0`（`status: "applied"`），提交后的委托计划失败返回 `Exit 8`。
 
 **混合批次委托计划防过期规则（同命令同时含固件同步与反向裁决）**：
-- **`--apply --confirm` 模式**：先执行并提交同批次全部合法 `PATCH_FW` / `FAST_FORWARD_BASELINE` 变更（写固件补丁 → 隔离编译校验 → 更新 `pin_contract.yaml` → 事务 `COMMITTED`）；**仅当全部写盘提交成功后，再重新采集当前最新受保护制品的原始字节哈希（`input_hashes`）**，调用 `tool_plan_remap` 为 `use_fw_remap` / `set_pin:GPIOx` 信号生成并持久化 `delegated_plans[]` 至独立计划缓存目录（§5.4）。若固件同步阶段失败触发回滚（Exit 6/7），则**不生成任何委托计划**（`delegated_plans = []`）。由此保证紧接着运行 `pincontract remap --apply --confirm --plan-id <id>` 时不会触发 `STALE_PLAN_INPUT_CHANGED`。
+- **`--apply --confirm` 模式**在有委托计划时先按 §5.4 预检计划缓存，再执行并提交同批次全部合法 `PATCH_FW` / `FAST_FORWARD_BASELINE` 变更（写固件补丁 → 隔离编译校验 → 更新 `pin_contract.yaml` → 采集写后摘要 → 事务 `COMMITTED`）。提交成功后重新采集当前受保护制品的原始字节哈希（`input_hashes`），调用 `tool_plan_remap` 为 `use_fw_remap` / `set_pin:GPIOx` 信号生成委托计划，逐项原子落盘至独立缓存（§5.4）。事务失败走 `Exit 6/7`，此时 `delegated_plans = []`。
 - **Dry-Run 模式（未传 `--apply`）**：若本批次**不存在**待写盘的 `PATCH_FW` / `FAST_FORWARD_BASELINE` 变更（仅处理反向裁决），直接基于当前磁盘哈希生成并持久化 `delegated_plans[]`；若本批次**同时存在**待写盘的固件/基线变更，Dry-Run 阶段仅在 `changes[]` 标记 `action = "DELEGATE_REMAP"` 且 `delegated_plans = []`（避免产出会被随后的 `sync --apply` 立即作废的过期计划），待用户执行 `sync --apply --confirm` 提交其余变更后自动产出基于最新状态的最终 `plan_id`。
+
+**提交后委托计划失败（`Exit 8`）**
+
+- `writes_performed: true`。`data.snapshot.status` 保持 `"COMMITTED"`，`rolled_back` 为 `false`，`rollback_verified` 为 `null`。`data.baseline_updated: true` 表示该基线已落盘，`data.patches[]` 仅列出已落盘的固件补丁（仅快进基线时为 `[]`），`data.file_hashes_after` 使用提交时采集的写后摘要。计划阶段不触发回滚，`Exit 6/7` 仅用于事务内失败。
+- 单项生成或落盘失败时继续处理其余计划。`data.delegated_plans[]` 保留本次已完整落盘的计划，`data.delegated_plan_failures[]` 逐信号报告失败。若共用的 `input_hashes` 采集失败，每个待委托信号各记一条失败。无已提交事务的缓存 I/O 异常返回 `Exit 1`。
+- 修复失败原因后，以相同的基线、网表和约束输入重新运行 `pincontract sync --contract <path> --resolve <signal_id>=<原裁决>` 的 Dry-Run。省略 `--apply` 和 `--confirm`，为仍处于 `CONFLICT_DIVERGED` 的信号传入原裁决（包括已成功生成计划但尚未执行的信号），跳过已对齐信号。无新增待同步变更时，命令会从当前已提交状态生成计划并返回新的 `delegated_plans[]`。随后可用其中的 `plan_id` 确认执行 `remap`，输入与原预览相同时计划 ID 保持一致。
 
 **`data` 字段级 Schema**：
 
@@ -233,12 +242,30 @@
 | `conflicts[].allowed_resolutions` | `string[]` | 是 | `["use_hw", "use_fw_remap", "set_pin:GPIOx", "abort"]` |
 | `clarification_questions` | `array<ClarificationQuestion>` | 是 | 触发 `Exit 5` 时非空，其余为 `[]` |
 | `delegated_plans` | `array<object>` | 是 | 当 `--resolve` 选择 `use_fw_remap` / `set_pin:GPIOx` 且满足上方防过期规则时，返回已落盘至独立计划缓存目录（§5.4）的委托换脚计划：`[{ "signal_id": string, "plan_id": string, "plan_file": string, "next_command": string }]`（无委托或 Dry-Run 含待提交固件变更时为 `[]`） |
+| `delegated_plan_failures` | `array<DelegatedPlanFailure>` | 仅 `Exit 8` | 非空，每个失败的委托信号一项，其余退出码省略 |
+| `delegated_plan_failures[].signal_id` | `string` | 是 | 委托信号 ID |
+| `delegated_plan_failures[].resolution` | `string` | 是 | 原裁决选项 `use_fw_remap` 或具体的 `set_pin:GPIOx` |
+| `delegated_plan_failures[].stage` | `enum` | 是 | `"input_hashes"`（采集提交后哈希）\| `"generate"`（生成计划）\| `"persist"`（校验最终缓存路径或落盘） |
+| `delegated_plan_failures[].code` | `string` | 是 | 具体失败码，缓存 I/O 失败为 `PLAN_CACHE_IO_ERROR`，缓存路径重叠为 `PROTECTED_CACHE_PATH` |
+| `delegated_plan_failures[].message` | `string` | 是 | 具体诊断信息 |
 | `patches` | `array<FilePatch>` | 是 | 拟应用/已应用的最小侵入补丁列表：`[{ "file": string, "unified_diff": string, "hunks_count": int }]` |
 | `compile_verification` | `object \| null` | 是 | Dry-Run/阻断时为 `null`；Apply 时为 `{ "executed": boolean, "mode": "idf_build"\|"syntax_only", "command": string, "exit_code": int, "passed": boolean, "log_excerpt": string }` |
 | `snapshot` | `SnapshotStatus \| null` | 是 | Dry-Run/阻断时为 `null`；Apply 时含快照与回滚验签状态（见 §2.5） |
 | `baseline_updated` | `boolean` | 是 | `pin_contract.yaml` 是否已推进 |
 | `file_hashes_before` | `RawIntegrityDigest` | 是 | 执行前受保护制品原始字节哈希 |
-| `file_hashes_after` | `PostFileHashes` | 是 | 执行后受保护制品原始字节哈希（详见 §2.5：Dry-Run/`Exit 3`/`4`/`5`/`6` 时仅比对 4 项哈希字段与 `eprj3_file_count` 逐项相等且 `integrity_anomalies == []`；`Exit 7` 如实上报实际哈希、缺失路径与不可读项） |
+| `file_hashes_after` | `PostFileHashes` | 是 | 执行后受保护制品原始字节哈希（详见 §2.5：Dry-Run/`Exit 3`/`4`/`5`/`6` 时仅比对 4 项哈希字段与 `eprj3_file_count` 逐项相等且 `integrity_anomalies == []`；`Exit 7` 如实上报实际哈希、缺失路径与不可读项；`Exit 8` 为提交时采集的写后摘要） |
+
+`DelegatedPlanFailure` 示例
+
+```json
+{
+  "signal_id": "status_led",
+  "resolution": "set_pin:GPIO12",
+  "stage": "persist",
+  "code": "PLAN_CACHE_IO_ERROR",
+  "message": "计划缓存磁盘空间不足"
+}
+```
 
 ---
 
@@ -251,9 +278,9 @@
    - 必填 `--request <text>` 或 `--signal <signal_id>`（可同时提供）；可选 `--target-pin <GPIOx|auto>`；
    - **禁止**传入 `--plan-id`、`--plan-file` 或 `--confirm`（同时传入返回 `Exit 10` `INVALID_INPUT_OR_SCHEMA`）；
    - 若目标信号当前处于三方双边异值冲突（`CONFLICT_DIVERGED`），直接阻断并返回 `Exit 3`（`status: "conflict"`，`data.conflicts` 非空，`plan`/`plan_id`/`plan_file` 均为 `null`，零写入）；
-   - 通过确定性 Guardrail 后，计算确定性 `plan_id` 并按统一缓存落点规则（见 §5.4 `resolve_plan_cache_dir()`）将计划完整持久化至**与全部受保护制品路径不重叠**的计划缓存目录 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`（绝不写入 `eprj3_project_dir` 或其他受保护目录，保证受保护制品零新增文件，`writes_performed` 恒为 `false`）。
+   - 通过确定性 Guardrail 后，计算确定性 `plan_id`，按 §5.4 的 `resolve_plan_cache_dir()` 将计划持久化至 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`。缓存与 §1.1 的受保护制品路径集合隔离，`writes_performed` 为 `false`。
 2. **执行模式（传入 `--apply`）**：
-   - 必须同时提供 `--apply --confirm --plan-id <id>`（可选 `--plan-file <path>` 覆盖默认缓存查找路径；若未传 `--plan-file`，使用与预览完全一致的 `resolve_plan_cache_dir()` 查找 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`）；
+   - 必须同时提供 `--apply --confirm --plan-id <id>`。可选 `--plan-file <path>` 覆盖查找路径。缺省时，使用与预览相同的 `resolve_plan_cache_dir()` 查找 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`，`PINCONTRACT_PLAN_CACHE_DIR` 仅接受绝对路径（§5.4）；
    - **禁止**同时传入 `--request` / `--signal` / `--target-pin`（防止确认执行时篡改预览意图；混传返回 `Exit 10` `INVALID_INPUT_OR_SCHEMA`）；
    - 按 `plan_id` 加载计划 JSON 后执行 **3 步强制校验**：
      ① 重新按下方精确投影构造 `plan_canonical` 并校验 `computed_plan_id == --plan-id`（防计划文件被篡改，不匹配返 `Exit 10` `PLAN_TAMPERED`）；
@@ -270,7 +297,7 @@
 | `--apply` | `boolean` | 仅执行 | 执行必填 | `false` | 切换到执行写回模式 |
 | `--confirm` | `boolean` | 仅执行 | 执行必填 | `false` | 显式确认标记，必须与 `--apply --plan-id` 联用 |
 | `--plan-id <id>` | `string` | 仅执行 | 执行必填 | `null` | 预览阶段（或 `sync --resolve`）产出的 16 位十六进制确定性计划 ID |
-| `--plan-file <path>` | `string` | 仅执行 | 否 | `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json` | 显式指定计划 JSON 路径（不可位于受保护制品目录内，否则返 `Exit 10` `PROTECTED_CACHE_PATH`） |
+| `--plan-file <path>` | `string` | 仅执行 | 否 | `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json` | 显式指定计划 JSON 路径，按 §5.4 校验与 §1.1 受保护制品路径集合的重叠情况 |
 | `--headless` | `boolean` | 仅执行 | 否 | `false` | 透传给 `lceda-pro open --headless`（以 Phase 0 Spike 实测为准） |
 | `--verify-mode <mode>` | `enum` | 仅执行 | 否 | `auto` | 固件编译校验模式：`auto` \| `idf_build` \| `syntax_only` |
 
@@ -470,7 +497,7 @@
 #### `pincontract init`（对应 PRD Story 1，基线初始化）
 - **专属参数与落盘/覆盖规则**：
   - `--eprj3 <path>`（必填，必须指向 `.eprj3` 入口文件，与 §3.1/§3.1.1 保持一致；传入目录或不存在文件返回 `Exit 10` `INVALID_EPRJ3_ENTRY_PATH`）、`--netlist <path>`（可选，显式指定 `.enet` 路径）、`--firmware-header <path>`（必填）、`--mcu-designator <U1>`（默认 `U1`）、`--profile <string>`（必填，如 `esp32_s3_n16r8`）、`--output <path>`（默认 `./pin_contract.yaml`，**特指初始基线落盘路径，而非报告导出路径**；`init` 的 JSON/Markdown 结果仅输出到 `stdout`）、`--force`（默认 `false`）、`--confirm`（默认 `false`）。
-  - **受保护路径拦截**：若 `--output` 重合或落入 `.eprj3` 工程目录、**实际使用的 `.enet` 网表路径**、固件目录或 `configs/` 芯片约束库目录，立即拒绝且零写入，返回 **`Exit 10`（`PROTECTED_OUTPUT_PATH`）**。
+  - **受保护路径拦截**。按 §1.1 的完整受保护制品路径集合校验 `--output`，其中目标基线自身是否可写按下方新建及覆盖规则判断。与集合中的其他条目重叠时立即拒绝且零写入，返回 `Exit 10`（`PROTECTED_OUTPUT_PATH`）。
   - **新建 vs 覆盖条件与退出码**：
     - 目标 `pin_contract.yaml` **不存在**：直接写出初始基线并返回 `Exit 0`（`status: "applied"`, `writes_performed: true`），绝不修改 `.eprj3` 与固件。
     - 目标 `pin_contract.yaml` **已存在**且未同时传 `--force --confirm`：拒绝覆盖且零写入，返回 **`Exit 10`（`CONTRACT_ALREADY_EXISTS`）**。
@@ -767,14 +794,17 @@ signals:
 ### 5.4 计划缓存、事务快照隔离与原子回滚协议
 
 - **预览计划缓存目录（与受保护目录树完全隔离，预览与执行共用同一解析函数 `resolve_plan_cache_dir()`）**：
-  - 为避免当 `.eprj3` 入口位于工作区根目录时缓存文件落入受保护的 `eprj3_project_dir` 内部，计划缓存**禁止**默认写入工程树内部，统一按以下优先级解析目录：
-    1. 执行模式显式传入 `--plan-file <path>`（优先直读）；
-    2. 环境变量 `PINCONTRACT_PLAN_CACHE_DIR`（若已配置）；
+  - 缓存落点按下列优先级解析。
+    1. 执行模式显式传入 `--plan-file <path>` 时直接读取该文件。相对参数仍以 CWD 解析（§1.1）。
+    2. 环境变量 `PINCONTRACT_PLAN_CACHE_DIR`（若已配置）仅接受绝对路径。相对值如 `out/plan-cache`，或 Windows 未指定驱动器的 `\out`、驱动器相对路径 `D:out`，均返回 `Exit 10`（`INVALID_INPUT_OR_SCHEMA`）。
     3. **系统级用户缓存目录（默认）**：Windows 为 `%LOCALAPPDATA%/PinContract/plans/`（缺省回退 `%TEMP%/PinContract/plans/`），Linux/macOS 为 `${XDG_CACHE_HOME:-$HOME/.cache}/pincontract/plans/`。
   - 缓存文件固定路径：`<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`，其中 `contract_bucket = sha256(realpath(contract_path).as_posix().encode("utf-8")).hexdigest()[:12]`，预览模式写入与执行模式按 `--plan-id` 取回严格复用同一公式。
-  - **硬拦截校验**：无论来源为默认目录、环境变量还是 `--plan-file`，读写前必须校验 `realpath(plan_file)` **不落入且不重合于任何受保护制品路径**（`eprj3_project_dir`、实际 `.enet`、固件目录、`pin_contract.yaml`、`configs/`），若发生重叠一律拒绝且零写入，返回 **`Exit 10`（`PROTECTED_CACHE_PATH`）**。
-- **写入事务快照目录（`--apply` 专用，同样禁止与受保护树重叠）**：
-  - 默认优先落盘于工作区根目录 `.pincontract_snapshots/`（已纳入 `.gitignore`）；若检测到 `.pincontract_snapshots/` 位于 `eprj3_project_dir` 或 `firmware_project_dir` 内部（例如 `.eprj3` 入口直接置于工作区根），自动切换至 `PINCONTRACT_SNAPSHOT_DIR` 或系统缓存目录 `<LOCALAPPDATA|XDG_CACHE_HOME>/PinContract/snapshots/<contract_bucket>/`（若用户显式配置的 `PINCONTRACT_SNAPSHOT_DIR` 落入受保护树内部则返回 `Exit 10` `PROTECTED_CACHE_PATH`）。
+  - **硬拦截校验**。按 §1.1 的完整受保护制品路径集合校验自动落点的缓存根目录和分桶目录。`sync` Apply 有待生成的委托计划时须在事务前完成缓存配置及目录校验。读写前同样校验最终计划文件路径（含显式 `--plan-file`）。重叠时返回 `Exit 10`（`PROTECTED_CACHE_PATH`）且零写入。若在 `sync` 提交后才发现重叠，按 §2.2 返回 `Exit 8`，逐项记录 `PROTECTED_CACHE_PATH`。
+- **写入事务快照目录（`sync` / `remap` Apply 与 `init` 覆写共用）**
+  - 默认、环境变量和系统缓存候选均在创建任何快照或修改受保护制品前，按 §1.1 的**完整受保护制品路径集合**校验候选根目录与单次事务目录。按下列顺序选择落点。
+    1. 优先使用工作区根目录下的 `.pincontract_snapshots/`（已纳入 `.gitignore`）。如有重叠（例如 `--constraints-dir` 恰为工作区根目录），继续检查下一候选。
+    2. 若配置了 `PINCONTRACT_SNAPSHOT_DIR`，采用通过校验的该目录。若有重叠，返回 `Exit 10`（`PROTECTED_CACHE_PATH`）且零写入。
+    3. 若未配置 `PINCONTRACT_SNAPSHOT_DIR`，检查系统缓存目录 `<LOCALAPPDATA|XDG_CACHE_HOME>/PinContract/snapshots/<contract_bucket>/`。若有重叠，同样返回 `Exit 10`（`PROTECTED_CACHE_PATH`）且零写入。
   - 单次写入事务目录：`<SNAPSHOT_ROOT>/<YYYYMMDDTHHMMSSZ>_<command>_<8位随机hex>/`
     ```text
     <SNAPSHOT_ROOT>/20261207T053000Z_remap_a1b2c3d4/
@@ -788,7 +818,7 @@ signals:
 - **编译输出隔离铁律**：
   - `idf_build` 模式必须将构建目录定向到事务隔离区：`idf.py -C <firmware_project_dir> -B <snapshot_dir>/build_tmp build`，严禁在受保护固件目录下生成 `build/` 产物；
   - `syntax_only` 模式使用 `-fsyntax-only` 不产出目标文件。
-- **原子回滚硬门禁顺序（缺一不可）**：
+- **事务提交前发生写入或验签失败时的回滚顺序**（`COMMITTED` 后的委托计划失败按 §2.2 处理）。
   1. **销毁并复核 EDA 会话**：执行 `session close --destroy true` → 失败则执行 `session abort` → 再调用 `lceda-pro session list` 复核目标 `session_id` 已不在活动列表。**若无法确认会话已彻底销毁（`session list` 仍存在该会话或桥接无响应），禁止宣称回滚成功**，必须标记 `manifest.json.status = "ROLLBACK_FAILED"`、`session_destroyed_verified = false`，记录 `SESSION_STILL_ACTIVE` 异常并返回 **`Exit 7`**。
   2. **全目标增删恢复**：对**全部事务目标**（`eprj3_project_dir`、`firmware` 受影响目标路径、`pin_contract.yaml`）同时执行：① 删除本次事务执行期间新产生的多余文件与空目录；② 用 `*_backup/` 完整覆盖恢复原始文件。
   3. **完整路径集合 + 逐文件原始字节 SHA-256 复核**：扫描恢复后的全部事务目标目录，断言：① 路径集合完全等于 `manifest.json` 记录集合（无缺失、无 `EXTRA_RESIDUAL_FILE`）；② 每个文件磁盘原始字节 SHA-256 与 `manifest.json` 100% 一致。
@@ -820,7 +850,7 @@ AI Agent 编排层只能通过下表声明的确定性工具函数与系统交�
 | `tool_evaluate_guardrail` | 只读 | `action`, `signal_id`, `from_pin`, `to_pin`, `net`, `role` | `GuardrailData`（`ALLOW`/`BLOCK`/`CLARIFY`） | 不可绕过 |
 | `tool_plan_firmware_patch` | 只读 | `contract_path`, `changes[]` | 最小侵入 `Unified Diff` 预览 | 仅生成内存 Diff，不写盘 |
 | `tool_plan_remap` | 只读（写独立缓存） | `contract_path`, `signal_id`, `to_pin` | 结构化 `plan` + 确定性 `plan_id` + 持久化 `plan_file`（写入受保护树外的 `<PLAN_CACHE_DIR>`，见 §5.4） | 先调 `tool_evaluate_guardrail`，非 `ALLOW` 拒出 Plan；零修改受保护制品 |
-| `tool_execute_sync_apply` | **写入** | `contract_path`, `resolutions[]`, `confirm=true` | `sync` Apply 完整结果与验签（先提交全部合法固件与基线变更，提交后再基于最新磁盘哈希生成 `delegated_plans[]`） | 强制二次护栏 + 快照 + 编译隔离验签 + 失败回滚 |
+| `tool_execute_sync_apply` | **写入** | `contract_path`, `resolutions[]`, `confirm=true` | `sync` Apply 完整结果与验签，含提交后的 `delegated_plans[]` 及 `Exit 8` 的 `delegated_plan_failures[]`（§2.2） | 强制二次护栏、快照与编译隔离验签。事务内失败按 `Exit 6/7` 回滚 |
 | `tool_execute_remap_apply` | **写入** | `contract_path`, `plan_id`, `confirm=true` | `remap` Apply 完整结果与重开验签 | 强制 `plan_id` 完整性校验 + `input_hashes` 新鲜度校验 + 二次护栏 + 快照 + 重开 ERC/PCB 验收 + 失败回滚 |
 
 ---
