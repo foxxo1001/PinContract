@@ -106,14 +106,15 @@ stateDiagram-v2
     ALIGNED --> SemanticCheck: 运行 ESP32-S3 芯片与总线审计
     SemanticCheck --> [*]: 输出分级告警 (零写入)
 
-    HW_ONLY_CHANGED --> GuardrailCheck: 校验新 HW 引脚合法性
+    HW_ONLY_CHANGED --> GuardrailCheck: 校验新 HW 引脚合法性 (target_pin_only + 保护网)
     GuardrailCheck --> BlockedZeroWrite: 命中 P0 拦截规则 (Exit 4)
+    GuardrailCheck --> ClarifyZeroWrite: 命中需确认规则如 USB JTAG (Exit 5)
     GuardrailCheck --> GeneratePatch: 合法 -> 生成 board_pins.h Unified Diff
     GeneratePatch --> DryRunPlan: 默认 Dry-Run (Exit 0, 零写入)
     GeneratePatch --> SnapshotAndApply: 显式 --apply --confirm
-    SnapshotAndApply --> CompileVerify: 写补丁 + 固件编译校验
+    SnapshotAndApply --> CompileVerify: 写补丁 + 隔离构建目录编译校验
     CompileVerify --> CommitBaseline: 校验通过 -> 更新 pin_contract.yaml (Exit 0)
-    CompileVerify --> AtomicRollback: 校验失败 -> 回滚 + SHA-256 验签 (Exit 6)
+    CompileVerify --> AtomicRollback: 校验失败 -> 回滚 + 原始字节 SHA-256 验签 (Exit 6/7)
 
     FW_ONLY_CHANGED --> ReportDrift: 报告固件单边漂移 (首版不自动改板, 零写入)
 
@@ -123,11 +124,12 @@ stateDiagram-v2
 
     CONFLICT_DIVERGED --> BlockConflict: 阻断自动覆盖, 输出三方对照表 (Exit 3, 零写入)
     BlockConflict --> HW_ONLY_CHANGED: 用户选择 use_hw
-    BlockConflict --> RemapWorkflow: 用户选择 use_fw_remap / set_pin
+    BlockConflict --> RemapWorkflow: 用户选择 use_fw_remap / set_pin (产出 plan_id 委托 remap)
     BlockConflict --> [*]: 用户选择 abort
 
-    ORPHAN_SIDE --> [*]: 标记漏定义/孤立引脚告警 (零写入)
+    ORPHAN_SIDE --> [*]: 标记漏定义/孤立引脚告警 (sync 跳过写盘, 零写入)
     BlockedZeroWrite --> [*]
+    ClarifyZeroWrite --> [*]
     DryRunPlan --> [*]
     ReportDrift --> [*]
     CommitBaseline --> [*]
@@ -157,11 +159,11 @@ stateDiagram-v2
 4. 全程只读，附带前后 SHA-256 哈希输出 JSON/Markdown 报告。
 
 ### 5.2 工作流 B · 硬件单边变更同步固件（`pincontract sync`）
-1. 复用审计链路识别全部 `HW_ONLY_CHANGED`、`BOTH_CONVERGED` 与 `CONFLICT_DIVERGED` 信号。
-2. 若存在未裁决的 `CONFLICT_DIVERGED`，立即中止写入（Exit 3，零写入）。
-3. 对每个待同步新脚执行确定性 Guardrail 校验；任一命中 `P0` 非法规则即拦截（Exit 4，零写入）。
-4. 生成最小侵入 `board_pins.h` Unified Diff；未传 `--apply --confirm` 时止步 Dry-Run（Exit 0，零写入）。
-5. 确认后：`建立原子快照` → `应用头文件补丁` → `运行固件编译/语法验证` → `复核 HW == FW` → `更新 pin_contract.yaml（含新哈希与时间戳）`；任一步骤失败触发原子回滚（Exit 6）。
+1. 复用审计链路识别全部 `HW_ONLY_CHANGED`、`BOTH_CONVERGED`、`CONFLICT_DIVERGED` 与 `ORPHAN_HW`/`ORPHAN_FW` 信号（孤立信号记录告警并跳过写入）。
+2. 按 [INTERFACES.md §2.2](./INTERFACES.md) 优先级执行阻断判定：`Exit 4`（任一新脚命中 P0 硬拦截） > `Exit 3`（存在未 `--resolve` 的双边异值冲突） > `Exit 5`（任一新脚触发 `CLARIFY` 需人工确认）；任一阻断命中即整批零写入。
+3. 若用户经 `--resolve` 对冲突选择 `use_fw_remap` 或 `set_pin:GPIOx`，`sync` 不直接改板，而是调用同一计划生成器落盘带 `plan_id` 的委托计划，由用户通过 `pincontract remap --apply --confirm --plan-id <id>` 统一确认执行。
+4. 对合法待同步信号生成最小侵入 `board_pins.h` Unified Diff；未传 `--apply --confirm` 时止步 Dry-Run（Exit 0，零写入）。
+5. 确认后：`建立原子快照` → `应用头文件补丁` → `在隔离目录执行固件编译/语法验证` → `复核 HW == FW` → `更新 pin_contract.yaml（含新语义哈希与时间戳）`；任一步骤失败触发原子回滚（验签通过 Exit 6，验签失败 Exit 7）。
 
 ### 5.3 工作流 C · 经确认的单信号反向换脚（`pincontract remap`）
 ```mermaid
@@ -174,31 +176,31 @@ sequenceDiagram
     participant EDA as lceda-pro Bridge
     participant FW as 固件补丁与编译校验
 
-    User->>CLI: pincontract remap --request "..." (默认 Dry-Run)
+    User->>CLI: pincontract remap --request "..." (预览模式 Dry-Run)
     CLI->>Agent: 解析信号意图 + 读取网表/约束库
-    Agent->>Guard: 校验原脚/目标脚/候选脚合法性
+    Agent->>Guard: 源脚查锁定/电源地保护(from_pin_and_net), 目标脚查全部芯片约束(target_pin_only)
     alt 非法请求或欠约束
         Guard-->>CLI: BLOCK (Exit 4) / CLARIFY (Exit 5), 零写入
         CLI-->>User: 拒绝原因 + 合法备选 / 追问选项
     else 方案合法
-        Guard-->>CLI: ALLOW + 生成确定性 plan_id
-        CLI-->>User: 输出结构化 Plan (零写入)
+        Guard-->>CLI: ALLOW + 计算确定性 plan_id (含输入哈希, 排除 rationale) + 缓存计划 JSON
+        CLI-->>User: 输出结构化 Plan 与 plan_id (受保护制品零写入)
     end
 
-    User->>CLI: pincontract remap --apply --confirm --plan-id <id>
-    CLI->>Guard: 写前二次确定性硬拦截 (校验 plan_id 与当前哈希)
+    User->>CLI: pincontract remap --apply --confirm --plan-id <id> (互斥执行模式)
+    CLI->>Guard: 校验 plan_id 完整性 + 复核 input_hashes 未变更 + 写前二次确定性硬拦截
     CLI->>Tx: 创建 .eprj3 + 固件 + 基线原子快照
-    CLI->>EDA: open -> invoke(改单页网络标号) -> invoke(非交互全量更新PCB) -> save -> close
-    CLI->>EDA: 重开工程 -> 导出新网表 + 复跑原生 ERC/PCB 检查 -> close
+    CLI->>EDA: open -> invoke(改单页网络标号) -> invoke(非交互全量更新PCB) -> save -> close --destroy
+    CLI->>EDA: 重开工程 -> 导出新网表 + 复跑原生 ERC/PCB 检查 -> close --destroy
     CLI->>EDA: 校验: 旧脚脱网 / 新脚入网 / 其余端点与无关走线不变 / 预期飞线标为「待布线」
     alt EDA 执行或校验失败
-        CLI->>Tx: 确保会话销毁 -> 原子回滚 + SHA-256 逐文件验签
-        CLI-->>User: Exit 6 (已 100% 回滚) + 诊断报告
+        CLI->>Tx: 销毁会话并经 session list 复核 -> 全目标增删恢复 + 原始字节 SHA-256 验签
+        CLI-->>User: Exit 6 (已 100% 回滚) 或 Exit 7 (回滚/会话销毁异常) + 诊断报告
     else 硬件校验通过
-        CLI->>FW: 写入 board_pins.h 补丁 + 触发编译校验
+        CLI->>FW: 写入 board_pins.h 补丁 + 隔离构建目录编译校验
         alt 编译失败
-            CLI->>Tx: 原子回滚全部(含 .eprj3 与固件) + SHA-256 验签
-            CLI-->>User: Exit 6 (已 100% 回滚)
+            CLI->>Tx: 联动回滚全部(含 .eprj3 与固件) + 原始字节 SHA-256 验签
+            CLI-->>User: Exit 6 (已 100% 回滚) 或 Exit 7 (回滚异常)
         else 全部通过
             CLI->>Tx: 推进 pin_contract.yaml 基线哈希与时间戳，标记事务 COMMITTED
             CLI-->>User: Exit 0 + 完整软硬对齐证据报告
@@ -208,8 +210,8 @@ sequenceDiagram
 
 ### 5.4 工作流 D · 非法拦截与主动追问（`pincontract guardrail`）
 - 独立子命令与写前内嵌守门共用同一确定性内核 `GuardEngine`。
-- 硬拦截优先级：`pin_contract.locked_pins` > `power_ground_nets` > `mcu_constraints (P0 规则)` > `three_way_conflict` > `pin_occupied / underspecified (CLARIFY)`。
-- 所有 `BLOCK` / `CLARIFY` 路径均保证 `writes_performed: false` 且返回目标文件 SHA-256 佐证。
+- 严格区分规则作用端（详见 [INTERFACES.md §4.3](./INTERFACES.md)）：`from_pin_and_net` 规则（`locked_pins`、电源/地网络）在迁出端与迁入端同时拦截；`target_pin_only` 规则（Strapping、Flash/PSRAM、仅输入脚、ADC2-WiFi、USB JTAG）仅拦截迁入目标脚，确保允许从有风险的 `GPIO45` 安全迁出。
+- 所有 `BLOCK`（Exit 4） / `CLARIFY`（Exit 5）路径均保证 `writes_performed: false` 并输出入口/出口原始字节哈希（外部验收脚本须独立二次复核）。
 
 ---
 

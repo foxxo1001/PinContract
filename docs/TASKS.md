@@ -26,7 +26,7 @@
   - 验收证据：`git log` 首笔提交包含 `AGENTS.md`；工作区无 `.pi/` 与样本改动。
 - [x] **T0.1** 迁移根 `PRD.md` 至 `docs/PRD.md` 并修正相对路径引用，移除根部重复正文
   - 依赖：T0.0
-  - 验收证据：`docs/PRD.md` 存在且根 `PRD.md` 已移除；相对链接指向有效路径。
+  - 验收证据：`docs/PRD.md` 存在且根 `PRD.md` 已移除；全仓库 Git 跟踪 Markdown 相对链接静态扫描 0 断链（本地只读 555 参考样板以纯路径与环境变量 `PINCONTRACT_555_SAMPLE_DIR` 说明获取来源，不放失效 GitHub 相对链接）。
 - [x] **T0.2** 完成 `docs/ARCHITECTURE.md`、`docs/INTERFACES.md`、`docs/TASKS.md`、`docs/TEST_PLAN.md`
   - 依赖：T0.1
   - 验收证据：四份文档齐全；`INTERFACES.md` 字段级覆盖 CLI 四子命令、`pin_contract.yaml`、ESP32-S3 约束库与 `lceda-pro` 桥接协议。
@@ -40,31 +40,31 @@
 
 > **红线提醒（AGENTS.md §4.1）**：未跑通本阶段并回填 `docs/INTERFACES.md` §8 前，**禁止**凭臆测编写上层 `remap` 业务写入代码。
 
-- [ ] **T0.4** 验证本机 `lceda-pro 4.1.126` 环境与 555 只读样本网表/检查导出链路
-  - 依赖：Gate 0、`LCEDA_PRO_BIN`
-  - 产出：`scripts/spike_555_export.py`（仅操作样本副本）、实测日志
-  - 验收证据：`lceda-pro doctor` 返回版本 `>= 4.1.126`；成功在临时副本导出 `.enet` 与原生检查 JSON，原始 `LiIon-555-Breathing-Light/` SHA-256 零变化。
-- [ ] **T0.5** 通过 `lceda-pro doc api` 查实单页原理图改网络标号、非交互全量更新 PCB、保存及原生 ERC/PCB 检查的精确 JS API
+- [ ] **T0.4** 验证本机 `lceda-pro 4.1.126` 环境与 555 只读参考样板网表/检查导出链路（前置探测）
+  - 依赖：Gate 0、`LCEDA_PRO_BIN`、本地只读参考样板（经环境变量 `PINCONTRACT_555_SAMPLE_DIR` 指定，默认读取开发者主工作区同级 `LiIon-555-Breathing-Light/` 或 Phase 0 提供的只读样本目录）
+  - 产出：`scripts/spike_555_export.py`（仅在临时副本目录操作）、实测日志
+  - 验收证据：`lceda-pro doctor` 返回版本 `>= 4.1.126`；成功在临时副本导出 `.enet` 与原生检查 JSON，原始只读 555 样本目录逐文件原始字节 SHA-256 零变化。
+- [ ] **T0.5** 查实 `lceda-pro` 内部 JS API 并搭建最小真实 ESP32-S3 单页样板 + 可编译 ESP-IDF 固件（对齐 PRD Story 0 第 214 行）
   - 依赖：T0.4
-  - 产出：`scripts/lceda_js/` 最小 Spike 脚本、更新 `docs/INTERFACES.md` §8
-  - 验收证据：命令日志记录真实 API 签名与 `--headless` 实测可用性结论。
-- [ ] **T0.6** 在单页工程副本上跑通 1 次真实单信号换脚 + 非交互全量更新 PCB + 重开 ERC/PCB 检查闭环
-  - 依赖：T0.5、最小 ESP32-S3 单页副本（或过渡单页副本）
-  - 产出：Phase 0 Spike 验收报告（含前后 `.enet` Diff、走线对比、重开 ERC/PCB JSON）
-  - 验收证据：自动化比对证明**旧脚脱网、新脚入网、其余端点与无关走线不变**；重开后预期飞线正确标记为「待布线（Expected Unrouted）」；旧脚残线真实 DRC 行为已记录并沉淀为校验规则。
+  - 产出：`scripts/lceda_js/` 最小 Spike 脚本、最小真实 ESP32-S3 单页 `.eprj3`（含 LED/I2C/按键等已布线外设）与可编译 ESP-IDF 固件骨架（`board_pins.h` + `CMakeLists.txt`，落位 `examples/esp32s3-demo/`）、更新 `docs/INTERFACES.md` §8
+  - 验收证据：命令日志记录经 `lceda-pro doc api` 核实的真实 API 签名与 `--headless` 实测可用性结论；**ESP32-S3 最小样板与 ESP-IDF 固件实际通过编译/语法验证并留存构建日志**（前置过渡非 MCU 副本仅作为 API 探测，不得替代本退出证据）。
+- [ ] **T0.6** 在真实 ESP32-S3 单页样板副本上跑通 1 次单信号换脚 + 非交互全量更新 PCB + 重开 ERC/PCB 检查闭环
+  - 依赖：T0.5
+  - 产出：Phase 0 Spike 验收报告（含真实 ESP32-S3 样板前后 `.enet` Diff、走线对比、重开 ERC/PCB JSON 与 ESP-IDF 固件编译校验记录）
+  - 验收证据：自动化比对证明**旧脚脱网、新脚入网、其余端点与无关走线不变**；重开后预期飞线正确标记为「待布线（Expected Unrouted）」；旧脚残线真实 DRC 行为已记录并沉淀为校验规则；同步更新后固件编译验证通过。
 
 ---
 
-## 3. Phase 1 · 最小样板与契约底座（Day 2–4，对应 Story 1 & Story 2）
+## 3. Phase 1 · 样板完备化与契约底座（Day 2–4，对应 Story 1 & Story 2）
 
-- [ ] **T1.1** 构建 ESP32-S3 单页 `.eprj3` 样板 + 可编译 ESP-IDF 固件（`examples/esp32s3-demo/`）
+- [ ] **T1.1** 在 Phase 0 最小 ESP32-S3 样板基础上补齐 Case 0 健康基线与 Case 1 埋雷集测试夹具（`examples/esp32s3-demo/`）
+  - 依赖：T0.5
+  - 产出：`examples/esp32s3-demo/` 健康基线版与 Case 1 9 项可审计埋雷验证夹具、ESP-IDF 桩头目录 `tests/fixtures/stub_include/`
+  - 验收证据：健康基线版 `lceda-pro` 原生 ERC/PCB 零错误；固件 `board_pins.h` 通过编译与 CI `header-compile` 门禁。
+- [ ] **T1.2** 编写 ESP32-S3 确定性芯片约束库 YAML（`configs/mcu/esp32_s3_generic.yaml` 与 `esp32_s3_n16r8.yaml`）及 JSON Schema（`configs/schemas/*.json`）
   - 依赖：Gate 0
-  - 产出：`examples/esp32s3-demo/hardware/*.eprj3`（含 LED/I2C/UART/按键等已布线外设，含健康基线版与埋雷测试版）、`examples/esp32s3-demo/firmware/`（含 `board_pins.h` 与 `CMakeLists.txt`）
-  - 验收证据：样板可被 `lceda-pro` 正常打开且健康基线 ERC/PCB 检查零错误；`board_pins.h` 通过语法/编译校验。
-- [ ] **T1.2** 编写 ESP32-S3 确定性芯片约束库 YAML（`configs/mcu/esp32_s3_generic.yaml` 与 `esp32_s3_n16r8.yaml`）及 Schema 校验器
-  - 依赖：Gate 0
-  - 产出：`configs/mcu/*.yaml`、`configs/schemas/*.json`、`src/tools/constraints/`
-  - 验收证据：覆盖全部 11 条核心 `rule_id` 并附数据手册章节号；CI `yaml-schema` 门禁实跑通过；单测验证继承覆盖与规则匹配。
+  - 产出：`configs/mcu/*.yaml`、`configs/schemas/mcu_constraints.schema.json`、`configs/schemas/pin_contract.schema.json`、`src/tools/constraints/`
+  - 验收证据：覆盖全部 11 条核心 `rule_id` 与结构化 `peripheral_matrix` 并附数据手册章节号；CI `yaml-schema` 门禁实跑真实字段级 JSON Schema 校验并通过（且反例 `version: 9` 实测被拦截）；单测验证继承覆盖与规则匹配。
 - [ ] **T1.3** 实现 `.eprj3`/`.enet` 网表解析器、`board_pins.h` 宏解析器与 `pin_contract.yaml` 基线初始化（`pincontract init`）
   - 依赖：T1.1（或 Phase 0 真实 `.enet` 样本）
   - 产出：`src/tools/netlist/`、`src/tools/firmware/parser.py`、`src/tools/contract/`

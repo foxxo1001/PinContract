@@ -69,7 +69,7 @@ PinContract/
 # pincontract sync --contract <copy>/pin_contract.yaml
 # pincontract sync --contract <copy>/pin_contract.yaml --apply --confirm
 
-# TODO (Phase 3): Case 3 自然语言单信号反向换脚（先出 Plan 再按 plan_id 确认）
+# TODO (Phase 3): Case 3 自然语言单信号反向换脚（预览模式与执行模式互斥，凭 plan_id 执行）
 # pincontract remap --contract <copy>/pin_contract.yaml --request "将 STATUS_LED 从 GPIO45 移到安全空闲脚"
 # pincontract remap --contract <copy>/pin_contract.yaml --apply --confirm --plan-id <PLAN_ID>
 
