@@ -1,0 +1,2 @@
+# SHA-256 清单必须保持 LF：CRLF 会让 `sha256sum -c` 把 \r 当成路径的一部分。
+*.sha256 text eol=lf
