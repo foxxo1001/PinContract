@@ -11,8 +11,8 @@
    - 网表解析、芯片规则校验、三方差异状态机、头文件补丁生成、编译门禁、`lceda-pro` CLI 调用、快照建立与原子回滚**100% 由确定性代码实现**。
    - LLM 仅负责自然语言意图解析、跨层诊断解释、候选安全脚权衡说明、欠约束追问与补丁摘要，**严禁 LLM 直接拼接 `.esch2`/`.epcb2` 底层坐标或凭记忆背芯片引脚表**。
 2. **默认 Dry-Run，双层护栏，写前快照**：
-   - 任何写入命令（`sync` / `remap`）默认只输出结构化 Plan / Unified Diff，不触碰磁盘。
-   - 所有写入前必须经过**确定性 Guardrail 二次硬拦截**与**原子快照落盘**；任一环节失败无条件回滚并校验 SHA-256。
+   - 写入命令（`sync` / `remap`）默认 Dry-Run，输出结构化 Plan / Unified Diff。计划缓存与受保护制品隔离，见 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议)。
+   - 修改受保护制品前必须经过**确定性 Guardrail 二次硬拦截**与**原子快照落盘**。写入事务在 `COMMITTED` 前失败时执行回滚与 SHA-256 验签。
 3. **单向依赖，严禁跨层耦合**：
    - 依赖方向严格为：`CLI 入口层` → `AI Agent 编排层` → `确定性工具与验证层` → `外部制品（.eprj3 / board_pins.h / pin_contract.yaml / configs）`。
    - 确定性工具层绝不反向依赖 LLM 或 CLI 交互层，保证纯工具链路可独立单测与离线验收。
@@ -84,7 +84,7 @@ flowchart TD
 | **Layer 3 · 芯片约束与护栏** | `src/tools/constraints/` & `src/tools/guardrail/` | 加载 `configs/` 下 ESP32-S3 profile YAML；执行 Strapping / Flash / Octal PSRAM / USB JTAG / ADC2-WiFi / 输入脚 / 总线拓扑审计；提供写前二次硬拦截与合法空闲脚筛选 | 不硬编码规则到业务逻辑中；不依赖 LLM 给出拦截结论 |
 | **Layer 3 · 固件补丁与编译校验** | `src/tools/firmware/` | 解析 `board_pins.h` 宏定义（含行号与风格）；生成最小侵入 Unified Diff 补丁；调用 `idf.py build` 或 `gcc`/`clang -fsyntax-only` 验证编译通过 | 不重写无关业务代码、不破坏原有注释与宏格式、不发起硬件反向改板 |
 | **Layer 3 · EDA CLI 桥接层** | `src/tools/lceda/` & `scripts/lceda_js/` | 通过 `LCEDA_PRO_BIN` 驱动 `lceda-pro`（`doctor`/`open`/`invoke --code-file`/`session close --destroy`/`abort`/`format validate`）；封装网表导出、单页网络标号修改、非交互全量更新 PCB、重开 ERC/PCB 校验与「待布线」飞线分类 | 不硬编码本机绝对路径；不直接手写 `.esch2`/`.epcb2` 原始坐标；严禁泄漏未关闭会话 |
-| **Layer 3 · 事务快照与回滚** | `src/tools/tx/` | 写前对 `.eprj3`、固件目录、`pin_contract.yaml` 建立带逐文件 SHA-256 清单的原子快照；失败时先关闭 EDA 会话再完整恢复并逐文件验签 | 不在仓库跟踪目录写入临时备份（统一落盘于 `.pincontract_snapshots/`） |
+| **Layer 3 · 事务快照与回滚** | `src/tools/tx/` | 写前对 `.eprj3`、固件目录、`pin_contract.yaml` 建立带逐文件 SHA-256 清单的原子快照。事务失败时先关闭 EDA 会话再完整恢复并逐文件验签 | 快照落点按 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议) 校验 |
 
 ---
 
@@ -113,7 +113,7 @@ stateDiagram-v2
     GeneratePatch --> DryRunPlan: 默认 Dry-Run (Exit 0, 零写入)
     GeneratePatch --> SnapshotAndApply: 显式 --apply --confirm
     SnapshotAndApply --> CompileVerify: 写补丁 + 隔离构建目录编译校验
-    CompileVerify --> CommitBaseline: 校验通过 -> 更新 pin_contract.yaml (Exit 0)
+    CompileVerify --> CommitBaseline: 校验通过 -> 更新 pin_contract.yaml
     CompileVerify --> AtomicRollback: 校验失败 -> 回滚 + 原始字节 SHA-256 验签 (Exit 6/7)
 
     FW_ONLY_CHANGED --> ReportDrift: 报告固件单边漂移 (首版不自动改板, 零写入)
@@ -161,9 +161,9 @@ stateDiagram-v2
 ### 5.2 工作流 B · 硬件单边变更同步固件（`pincontract sync`）
 1. 复用审计链路识别全部 `HW_ONLY_CHANGED`、`BOTH_CONVERGED`、`CONFLICT_DIVERGED` 与 `ORPHAN_HW`/`ORPHAN_FW` 信号（孤立信号记录告警并跳过写入）。
 2. 按 [INTERFACES.md §2.2](./INTERFACES.md) 优先级执行阻断判定：`Exit 4`（任一新脚命中 P0 硬拦截） > `Exit 3`（存在未 `--resolve` 的双边异值冲突） > `Exit 5`（任一新脚触发 `CLARIFY` 需人工确认）；任一阻断命中即整批零写入。
-3. 对合法待同步信号生成最小侵入 `board_pins.h` Unified Diff；未传 `--apply --confirm` 时止步 Dry-Run（Exit 0，零写入）。Dry-Run 下若仅含反向裁决（无待写盘的固件/基线变更）则直接产出委托计划至受保护树外的计划缓存目录；若同时存在待写盘的固件/基线变更则 Dry-Run 仅标记 `DELEGATE_REMAP`、不预先生成易过期计划。
-4. 确认后先提交同批次全部合法固件与基线变更：`建立原子快照` → `应用头文件补丁` → `在隔离目录执行固件编译/语法验证` → `复核 HW == FW` → `更新 pin_contract.yaml（含新语义哈希与时间戳）` → `事务 COMMITTED`；任一步骤失败触发原子回滚（验签通过 Exit 6，验签失败 Exit 7，且不生成任何委托计划）。
-5. 当同批次含 `--resolve <id>=use_fw_remap|set_pin:GPIOx` 且步骤 4 全部提交成功后，**重新采集提交后的最新受保护制品原始字节哈希**，再调用统一计划生成器将带新 `plan_id` 的委托计划写入受保护树外的独立缓存目录（§5.4），由用户通过 `pincontract remap --apply --confirm --plan-id <id>` 统一确认执行，确保不会在同一命令内产生过期计划。
+3. 对合法待同步信号生成最小侵入 `board_pins.h` Unified Diff。Dry-Run 成功时返回 `Exit 0`，受保护制品零写入。仅含反向裁决时生成委托计划并缓存，含待提交固件或基线变更时仅标记 `DELEGATE_REMAP`。
+4. 确认执行后，有委托计划时先预检缓存，再提交同批次的固件与基线变更。建立原子快照 → 应用头文件补丁 → 隔离编译或语法验证 → 复核已同步信号 `HW == FW` → 更新 `pin_contract.yaml` → 采集写后摘要 → 标记 `COMMITTED`。事务失败时回滚，验签通过返回 `Exit 6`，失败返回 `Exit 7`，两种情况的 `delegated_plans` 均为 `[]`。
+5. `COMMITTED` 后若有委托计划，则重新采集受保护制品的原始字节哈希，再生成并逐项持久化。任一计划失败时返回 `Exit 8`，`writes_performed: true`，按 [INTERFACES.md §2.2](./INTERFACES.md#22-pincontract-sync硬件单边变更同步固件--双边冲突裁决) 返回成功落盘的计划和 `delegated_plan_failures[]`，保留已提交事务。修复问题后用 `sync` 的 Dry-Run 从当前状态重新生成计划。无委托或计划全部落盘时返回 `Exit 0`，用户可以通过 `pincontract remap --apply --confirm --plan-id <id>` 确认执行已生成的计划。
 
 ### 5.3 工作流 C · 经确认的单信号反向换脚（`pincontract remap`）
 ```mermaid
