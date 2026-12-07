@@ -27,3 +27,6 @@ Thumbs.db
 *.bak
 .pincontract_snapshots/
 eval/runs/
+
+# Phase 0 spike scratch (never commit)
+tmp/
