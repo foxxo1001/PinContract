@@ -1,0 +1,176 @@
+name: PinContract CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  repo-guardrails:
+    name: Repo Structure & SSOT Guardrails
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required SSOT docs and forbidden artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          required_files=(
+            "AGENTS.md"
+            "README.md"
+            "docs/PRD.md"
+            "docs/ARCHITECTURE.md"
+            "docs/INTERFACES.md"
+            "docs/TASKS.md"
+            "docs/TEST_PLAN.md"
+          )
+          for f in "${required_files[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing required SSOT file: $f"
+              exit 1
+            fi
+          done
+
+          if [ -f "PRD.md" ]; then
+            echo "::error::Root PRD.md must not coexist with docs/PRD.md"
+            exit 1
+          fi
+
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::Secret file .env must never be tracked in Git"
+            exit 1
+          fi
+
+          if git ls-files .pincontract_snapshots/ | grep -q .; then
+            echo "::error::.pincontract_snapshots/ must never be tracked in Git"
+            exit 1
+          fi
+
+          echo "SSOT document structure and repository guardrails OK."
+
+  lint:
+    name: Lint (Python / Workflow YAML)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python lint when source files exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          py_files=$(find src tests scripts -type f -name "*.py" 2>/dev/null || true)
+          if [ -z "$py_files" ]; then
+            echo "::notice::TODO: 暂无 Python 源码文件，跳过 ruff lint 门禁（待下游实现车道补齐代码后自动生效）。"
+            exit 0
+          fi
+          python -m pip install --upgrade pip ruff
+          ruff check src tests scripts
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run pytest when test files exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_files=$(find tests -type f \( -name "test_*.py" -o -name "*_test.py" \) 2>/dev/null || true)
+          if [ -z "$test_files" ]; then
+            echo "::notice::TODO: 暂无单元测试文件，跳过 pytest 门禁（待 Phase 1-3 测试用例落位后自动生效）。"
+            exit 0
+          fi
+          python -m pip install --upgrade pip pytest pyyaml
+          if [ -f "pyproject.toml" ]; then
+            python -m pip install -e .
+          fi
+          pytest -q
+
+  yaml-schema:
+    name: YAML & Schema Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate YAML syntax and schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip pyyaml
+          python - <<'PY'
+          import pathlib
+          import sys
+          import yaml
+
+          workflow_files = sorted(pathlib.Path(".github/workflows").glob("*.y*ml"))
+          for wf in workflow_files:
+              yaml.safe_load(wf.read_text(encoding="utf-8"))
+              print(f"[OK] Parsed workflow YAML: {wf}")
+
+          config_files = []
+          for root in ("configs", "examples"):
+              p = pathlib.Path(root)
+              if p.exists():
+                  config_files.extend(sorted(p.rglob("*.yaml")))
+                  config_files.extend(sorted(p.rglob("*.yml")))
+
+          if not config_files:
+              print("::notice::TODO: configs/ 与 examples/ 暂无 YAML 文件，跳过芯片约束库与 pin_contract Schema 校验（待 Phase 1 补齐后自动生效）。")
+              sys.exit(0)
+
+          for cf in config_files:
+              data = yaml.safe_load(cf.read_text(encoding="utf-8"))
+              if not isinstance(data, dict) or "version" not in data:
+                  print(f"::error::YAML config missing top-level 'version' field: {cf}")
+                  sys.exit(1)
+              print(f"[OK] Validated YAML base contract: {cf} (version={data['version']})")
+          PY
+          # TODO (Phase 1): 当 configs/schemas/*.json 落位后，在此追加 jsonschema 严格字段级校验。
+
+  header-compile:
+    name: C/C++ Header Syntax Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check C/C++ headers syntax with gcc -fsyntax-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          header_files=$(find include examples -type f -name "*.h" 2>/dev/null || true)
+          if [ -z "$header_files" ]; then
+            echo "::notice::TODO: include/ 与 examples/ 暂无 .h 头文件，跳过 gcc -fsyntax-only 编译门禁（待 Phase 1 board_pins.h 落位后自动生效）。"
+            exit 0
+          fi
+          while IFS= read -r hdr; do
+            [ -z "$hdr" ] && continue
+            echo "Checking header syntax: $hdr"
+            gcc -x c -fsyntax-only -Wall -Wextra "$hdr"
+          done <<< "$header_files"
+          # TODO (Phase 1): 若头文件引入 ESP-IDF 宏（如 GPIO_NUM_*），需配合 tests/fixtures/stub_include 提供轻量桩头目录 -I。
