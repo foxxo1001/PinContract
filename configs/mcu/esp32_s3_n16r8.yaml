@@ -1,0 +1,231 @@
+# =============================================================================
+# configs/mcu/esp32_s3_n16r8.yaml
+# ESP32-S3-WROOM-1-N16R8 变体约束库（profile: esp32_s3_n16r8）
+#   16 MB Quad SPI Flash（GPIO26~GPIO32）+ 8 MB **Octal** PSRAM（额外占用 GPIO33~GPIO37）
+# -----------------------------------------------------------------------------
+# 契约来源（SSOT）：docs/INTERFACES.md §4
+#   「首版内置两个 profile：esp32_s3_generic（通用芯片级规则）与 esp32_s3_n16r8
+#     （继承通用规则并叠加 Octal PSRAM 占用 GPIO35~37）」——本节末尾的「契约偏差」
+#     说明为何本文件按 datasheet 实际占用写 GPIO33~GPIO37。
+# 数据来源：
+#   [WF1] ESP32-S3-WROOM-1 & ESP32-S3-WROOM-1U Datasheet（模组级：N16R8 = 16 MB
+#         Quad Flash + 8 MB Octal PSRAM；Octal 变体的 GPIO33~GPIO37 内部连到 PSRAM，
+#         不引出、不可改作他用）
+#   [DS]  ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO26~GPIO32 = SPI0/1
+#         Flash 总线；GPIO33~GPIO37 = SPIIO4~SPIIO7/SPIDQS）
+#   [TRM] ESP32-S3 Technical Reference Manual「IO_MUX and GPIO Matrix」（SPI0/1
+#         八线模式的 IO_MUX 固定功能）
+#
+# extends 继承与覆盖（父 profile: esp32_s3_generic）：
+#   * pins：仅列出需要覆盖的 GPIO33~GPIO37（每项给完整 PinSpec，Schema 要求逐项
+#     必填 11 个字段；未列出的 44 个引脚全部继承父 profile）
+#   * rules：仅追加规则 5 ESP32S3_OCTAL_PSRAM_RESERVED；父 profile 的规则 1~4、
+#     6~11 全部继承（按 rule_id 合并）
+#   * default_locked_pins：追加 GPIO33~GPIO37；父 profile 的 GPIO26~GPIO32、
+#     GPIO19/GPIO20 锁定脚全部继承（按 mcu_pin 合并）
+#   * power_ground_nets：Schema 要求必填，此处为**幂等重述**（protected_patterns
+#     与父 profile 相同，并集合并后不变）；工程专属电源网络仍由
+#     pin_contract.yaml 的 power_nets 追加
+#
+# ⚠ 契约偏差（已在本 PR 正文与 docs 车道对账，未擅自修改 docs/）：
+#   docs/INTERFACES.md §4 与 §4.3 规则 5 均写作「GPIO35~37」，但 Octal PSRAM 相对
+#   Quad Flash 额外需要 IO4~IO7 + DQS 共 5 根线，datasheet 的对应关系是
+#   GPIO33=SPIIO4、GPIO34=SPIIO5、GPIO35=SPIIO6、GPIO36=SPIIO7、GPIO37=SPIDQS，
+#   即实际占用 GPIO33~GPIO37（模组 datasheet 亦标注 GPIO33~GPIO37 不引出）。
+#   本文件按 datasheet 实际写 GPIO33~GPIO37（是契约「GPIO35~37」的**超集**，
+#   对 35/36/37 的保护意图完全保留，另补全 33/34），并提请 docs 车道按此回填 §4。
+# =============================================================================
+
+version: "1.0"
+profile: "esp32_s3_n16r8"
+family: "ESP32-S3"
+extends: "esp32_s3_generic"
+
+datasheet_ref:
+  document: "ESP32-S3-WROOM-1 & ESP32-S3-WROOM-1U Datasheet"
+  version: "v1.5"
+  url: "https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf"
+
+# 幂等重述父 profile 的电源/地保护（Schema 必填）。合并后与父 profile 完全一致。
+power_ground_nets:
+  rule_id: "ESP32S3_POWER_GROUND_LOCKED"
+  severity: "P0"
+  protected_patterns:
+    - '^GND$'
+    - '^AGND$'
+    - '^DGND$'
+    - '^PGND$'
+    - '^3V3$'
+    - '^3\.3V$'
+    - '^5V$'
+    - '^VBUS$'
+    - '^VCC$'
+    - '^VDD$'
+    - '^VBAT$'
+    - '^VDD_SPI$'
+    - '^3V3_[A-Z0-9]+$'
+    - '^VDD_[A-Z0-9]+$'
+
+# -----------------------------------------------------------------------------
+# 叠加锁定脚：Octal PSRAM 占用的 GPIO33~GPIO37。
+# 一律 target_pin_only（不许迁入），避免把既有信号从这些脚迁出也误拦成 BLOCK。
+# [WF1] 模组 datasheet：N16R8 上 GPIO33~GPIO37 内部接 Octal PSRAM，不引出。
+# -----------------------------------------------------------------------------
+default_locked_pins:
+  - mcu_pin: "GPIO33"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_OCTAL_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "Octal PSRAM 总线 SPIIO4；N16R8 模组内部已连接且不引出，禁止迁入。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO33 = SPIIO4）+ ESP32-S3-WROOM-1 Datasheet（Octal PSRAM 占用 GPIO33~GPIO37）"
+  - mcu_pin: "GPIO34"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_OCTAL_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "Octal PSRAM 总线 SPIIO5；N16R8 模组内部已连接且不引出，禁止迁入。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO34 = SPIIO5）+ ESP32-S3-WROOM-1 Datasheet（Octal PSRAM 占用 GPIO33~GPIO37）"
+  - mcu_pin: "GPIO35"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_OCTAL_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "Octal PSRAM 总线 SPIIO6；N16R8 模组内部已连接且不引出，禁止迁入。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO35 = SPIIO6）+ ESP32-S3-WROOM-1 Datasheet（Octal PSRAM 占用 GPIO33~GPIO37）"
+  - mcu_pin: "GPIO36"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_OCTAL_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "Octal PSRAM 总线 SPIIO7；N16R8 模组内部已连接且不引出，禁止迁入。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO36 = SPIIO7）+ ESP32-S3-WROOM-1 Datasheet（Octal PSRAM 占用 GPIO33~GPIO37）"
+  - mcu_pin: "GPIO37"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_OCTAL_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "Octal PSRAM 总线的 DQS（数据选通）；N16R8 模组内部已连接且不引出，禁止迁入。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO37 = SPIDQS）+ ESP32-S3-WROOM-1 Datasheet（Octal PSRAM 占用 GPIO33~GPIO37）"
+
+# -----------------------------------------------------------------------------
+# 覆盖父 profile 的 GPIO33~GPIO37：由「普通可用脚」改为「被 Octal PSRAM 固定占用」。
+# 与父 profile 的唯一差异：reserved_for → OCTAL_PSRAM、dedicated_functions 增加
+# （OCTAL_PSRAM, PSRAM_BUS）、gpio_matrix_routable 全部置 false、safe_candidate false。
+# -----------------------------------------------------------------------------
+pins:
+  "GPIO33":
+    gpio_num: 33
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "OCTAL_PSRAM"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "OCTAL_PSRAM", role: "PSRAM_BUS", routing: "FIXED_ONLY", priority_note: "SPIIO4；N16R8 上被 8 MB Octal PSRAM 固定占用"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "N16R8 模组内部连到 Octal PSRAM（SPIIO4），不引出、不可迁入；四线 Flash 模组请用 esp32_s3_generic。"
+
+  "GPIO34":
+    gpio_num: 34
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "OCTAL_PSRAM"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "OCTAL_PSRAM", role: "PSRAM_BUS", routing: "FIXED_ONLY", priority_note: "SPIIO5；N16R8 上被 8 MB Octal PSRAM 固定占用"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "N16R8 模组内部连到 Octal PSRAM（SPIIO5），不引出、不可迁入；四线 Flash 模组请用 esp32_s3_generic。"
+
+  "GPIO35":
+    gpio_num: 35
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "OCTAL_PSRAM"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "OCTAL_PSRAM", role: "PSRAM_BUS", routing: "FIXED_ONLY", priority_note: "SPIIO6；N16R8 上被 8 MB Octal PSRAM 固定占用"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "N16R8 模组内部连到 Octal PSRAM（SPIIO6），不引出、不可迁入；四线 Flash 模组请用 esp32_s3_generic。"
+
+  "GPIO36":
+    gpio_num: 36
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "OCTAL_PSRAM"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "OCTAL_PSRAM", role: "PSRAM_BUS", routing: "FIXED_ONLY", priority_note: "SPIIO7；N16R8 上被 8 MB Octal PSRAM 固定占用"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "N16R8 模组内部连到 Octal PSRAM（SPIIO7），不引出、不可迁入；四线 Flash 模组请用 esp32_s3_generic。"
+
+  "GPIO37":
+    gpio_num: 37
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "OCTAL_PSRAM"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "OCTAL_PSRAM", role: "PSRAM_BUS", routing: "FIXED_ONLY", priority_note: "SPIDQS（DQS 数据选通）；N16R8 上被 8 MB Octal PSRAM 固定占用"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "N16R8 模组内部连到 Octal PSRAM 的 SPIDQS，不引出、不可迁入；四线 Flash 模组请用 esp32_s3_generic。"
+
+# -----------------------------------------------------------------------------
+# 追加规则 5（§4.3 固定优先级 50 / P0 / BLOCK / target_pin_only）。
+# 父 profile 的规则 1~4、6~11 按 rule_id 继承，此处不重复声明。
+# -----------------------------------------------------------------------------
+rules:
+  - rule_id: "ESP32S3_OCTAL_PSRAM_RESERVED"
+    category: "FLASH_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    priority: 50
+    condition:
+      reserved_for: ["OCTAL_PSRAM"]
+    message_template: "引脚 {mcu_pin} 被 Octal PSRAM 总线占用（SPIIO4~SPIIO7/SPIDQS，按键合 profile {profile} 判定），禁止迁入；改作他用会导致 PSRAM 无法工作甚至无法启动。"
+    datasheet_section: "ESP32-S3-WROOM-1 & ESP32-S3-WROOM-1U Datasheet（N16R8：8 MB Octal PSRAM 占用 GPIO33~GPIO37）+ ESP32-S3 Series Datasheet §2.2 Pin Definitions（SPIIO4~SPIIO7/SPIDQS）+ ESP32-S3 TRM「IO_MUX and GPIO Matrix」"
