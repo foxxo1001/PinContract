@@ -36,8 +36,8 @@ sha256sum -c <repo>/tests/fixtures/phase0/555-baseline.sha256
 | `SUMMARY.json` | 机读全量：stages、`criteria` 判据布尔值、焊盘网络映射、457 条走线比对、飞线、哈希 |
 | `calls.jsonl` | 逐条 CLI 调用原始记录（命令 argv、返回码、原始 stdout/stderr、耗时），19 条、4 个会话（含 4 次 `session list` 复核） |
 
-关键事实：`CHG_LED_A` 由 `R4-2` 换到 `U1-5`；`R4-2` 脱网、`U1-5` 入网、其余 99 个焊盘 0 变化（共 102 个物理焊盘，`SW1-4`
-是一个封装上的 4 个焊盘）、457 条走线 0 变化；`CHG_LED_A` 出现 1 条 253.21 单位待布线飞线；DRC 0→5（全部为换脚未重布的预期后果，
+关键事实：`CHG_LED_A` 由 `R4-2` 换到 `U1-5`；`R4-2` 脱网、`U1-5` 入网、其余 100 个焊盘 0 变化（共 102 个物理焊盘，
+减去目标两脚；`SW1-4` 是一个封装上的 4 个焊盘）、457 条走线 0 变化；`CHG_LED_A` 出现 1 条 253.21 单位待布线飞线；DRC 0→5（全部为换脚未重布的预期后果，
 `judgment.drcAttribution` 按 primitiveId 逐条归因）。
 
 > 为什么这批夹具换了：原夹具的 `ok` 只看回滚哈希，换脚退化为静默 no-op 也会 PASS；现改为 12 条判据全部 PASS 才算 PASS，
