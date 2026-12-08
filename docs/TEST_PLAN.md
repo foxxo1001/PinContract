@@ -35,8 +35,15 @@ D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换�
 
    换脚前后的 DRC 总数与**逐条明细**都必须留档（`SUMMARY.json` 的 `stages.reopened.drcViolations` 与
    `stages.judgment.drcAttribution`）；只报「总数从 0 变 N」不算通过。参考量级：一次单信号换脚（`CHG_LED_A` 由 `R4-2` 换到 `U1-5`）新增 **5 条**（1 条 `Safe Spacing` 为旧脚残线 vs 旧脚焊盘 + 2 条 `Safe Spacing` 为被借网络残线 vs 新脚焊盘 + 2 条 `No Connection`），逐条归因成立。
-2. **⑤ 的判定方式**：以 PCB 飞线查询为准（`pcb_Document.getRatlines({ limit ≤ 1000 })`，飞线计算是异步的：
-   触发后要轮询 `getCalculatingRatlineStatus()` 直到不再为 `active`，并按 `cursor` 翻页到结束，否则复杂板可能被截断），断言该网络
+2. **⑤ 的判定方式**：以 PCB 飞线查询为准（`pcb_Document.getRatlines({ limit ≤ 1000 })`）。飞线计算是异步的，
+   必须等它收敛再读，并按 `cursor` 翻页到结束，否则复杂板可能被截断。收敛判据有两条且都算成功：
+   ① `getCalculatingRatlineStatus()` 不再为 `active`，立即退出（`settledBy: "status"`）；② 状态仍报 `active`，
+   但连续多次抓取的飞线列表完全不变（`settledBy: "ratlines-unchanged"`）。原因：该接口返回的是
+   `EPCB_DocumentRatlineCalculatingActiveStatus`（`active` / `inactive`），表示**飞线计算功能**的开关状态，
+   不是「正在计算中」——本版 4.1.126 在列表已完整后仍一直报 `active`，只盯状态就会白等满 20s 上限
+   （Phase 0 首版即因此每次调用白烧 20s，`--mode full` 整轮 83.1s → 177.5s，改为提前退出后回落到 100.9s）。
+   20s 上限保留；**撞上限时必须在 `SUMMARY` 里如实写 `settledBy: "deadline"` / `timedOut: true`**，
+   不得当成「已收敛」），断言该网络
    - 飞线条数 **≥ 1**（本次实测恰为 1 条，长 253.21 单位）；
    - 飞线端点分别落在**新脚焊盘**与**该网络既有铜皮**上；
    - 字段路径：`items[].net` / `items[].start{x,y}` / `items[].end{x,y}` / `items[].length` / `items[].startId` / `items[].endId`。

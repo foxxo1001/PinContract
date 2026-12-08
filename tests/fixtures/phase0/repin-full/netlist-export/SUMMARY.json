@@ -59,15 +59,15 @@
    "net": "PROG"
   }
  },
- "runDir": "<repo>\\tmp\\runs\\20261208T085202Z-repin-export-netlist",
+ "runDir": "<repo>\\tmp\\runs\\20261208T093102Z-repin-export-netlist",
  "mode": "export-netlist",
  "injectFailure": false,
  "stages": {
   "sessions": [
    {
     "tag": "export",
-    "opened": "96f65429-98c1-45ca-a56f-dc539a13e0d5",
-    "sessionId": "96f65429-98c1-45ca-a56f-dc539a13e0d5",
+    "opened": "565378c1-6a09-4c3c-96da-7434f39a62d8",
+    "sessionId": "565378c1-6a09-4c3c-96da-7434f39a62d8",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
@@ -108,7 +108,7 @@
    "sch/Schematic1/Schematic1.ecfg": "f7e9fe90f9ca42e5fd5e59c8862479327788ca3df9d0144968c5b276b5f9cf32"
   },
   "netlistExport": {
-   "dir": "<repo>\\tmp\\runs\\20261208T085202Z-repin-export-netlist\\exports",
+   "dir": "<repo>\\tmp\\runs\\20261208T093102Z-repin-export-netlist\\exports",
    "exports": {
     "sch-JLCEDA.enet": {
      "apiName": "Schematic.enet",
@@ -237,8 +237,8 @@
     "schConsistent": {
      "ok": true,
      "timeout": false,
-     "startTime": 1796719931382,
-     "endTime": 1796719931915
+     "startTime": 1796722271355,
+     "endTime": 1796722271806
     },
     "protel2": {
      "inMemoryLength": 37338,
@@ -260,7 +260,7 @@
      }
     ],
     "negativeControl": {
-     "target": "<repo>/tmp/runs/20261208T085202Z-repin-export-netlist/exports/does-not-exist/",
+     "target": "<repo>/tmp/runs/20261208T093102Z-repin-export-netlist/exports/does-not-exist/",
      "wrote": false,
      "existsViaApi": false,
      "ok": true
@@ -270,7 +270,7 @@
      "totalCount": 0,
      "failedItems": 0,
      "violations": [],
-     "checkedAt": 1796719939922
+     "checkedAt": 1796722281661
     },
     "drcDetailed": {
      "state": "passed",
@@ -297,7 +297,7 @@
     "ok": true
    },
    "negativeControl": {
-    "target": "<repo>/tmp/runs/20261208T085202Z-repin-export-netlist/exports/does-not-exist/",
+    "target": "<repo>/tmp/runs/20261208T093102Z-repin-export-netlist/exports/does-not-exist/",
     "wrote": false,
     "existsViaApi": false,
     "ok": true
@@ -313,7 +313,7 @@
    },
    "nativeChecks": {
     "file": "native-checks.json",
-    "sha256": "a72fb79bcee9bee36f872ad89a8d19ca97cf2d5f72661dce1a6e247b685827cc",
+    "sha256": "06a58b35180cf6163b3a2f1398dde6117cb0ce5ca285142bc453b17a5fdbc106",
     "ercCount": 1,
     "drcState": "passed",
     "drcTotalCount": 0

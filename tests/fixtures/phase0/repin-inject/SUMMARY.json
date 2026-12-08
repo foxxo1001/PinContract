@@ -59,31 +59,31 @@
    "net": "PROG"
   }
  },
- "runDir": "<repo>\\tmp\\runs\\20261208T085020Z-repin-full-inject",
+ "runDir": "<repo>\\tmp\\runs\\20261208T093003Z-repin-full-inject",
  "mode": "full",
  "injectFailure": true,
  "stages": {
   "sessions": [
    {
     "tag": "baseline",
-    "opened": "fe94662b-91eb-4e07-acb4-13d7e435cfd4",
-    "sessionId": "fe94662b-91eb-4e07-acb4-13d7e435cfd4",
+    "opened": "ba93bd77-f35f-45a0-b22b-08007d297206",
+    "sessionId": "ba93bd77-f35f-45a0-b22b-08007d297206",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
    },
    {
     "tag": "abort",
-    "opened": "3c69dfeb-6a35-4867-ab16-8af23ef80f57",
-    "sessionId": "3c69dfeb-6a35-4867-ab16-8af23ef80f57",
+    "opened": "ae18ce38-ecb5-48d1-a742-a6757ebcc50a",
+    "sessionId": "ae18ce38-ecb5-48d1-a742-a6757ebcc50a",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
    },
    {
     "tag": "after-injected-rollback",
-    "opened": "cd194a1d-797c-4f2a-b51d-5cb8558631ea",
-    "sessionId": "cd194a1d-797c-4f2a-b51d-5cb8558631ea",
+    "opened": "0bfdf596-601a-425e-96bd-7a9c8acdf32d",
+    "sessionId": "0bfdf596-601a-425e-96bd-7a9c8acdf32d",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
@@ -126,6 +126,13 @@
   "baseline": {
    "pads": 102,
    "ratlines": 0,
+   "ratlineSettle": {
+    "settledBy": "ratlines-unchanged",
+    "timedOut": false,
+    "polls": 3,
+    "waitedMs": 1505,
+    "status": "active"
+   },
    "drc": 0,
    "erc": [
     {
@@ -281,7 +288,7 @@
    "afterRemovePinWires": {
     "ok": true,
     "value": {
-     "waitedMs": 627,
+     "waitedMs": 623,
      "pendingDocs": []
     }
    },
@@ -348,21 +355,21 @@
    "repairStubWire": {
     "ok": true,
     "value": {
-     "primitiveId": "978cc2abfae7a24b",
+     "primitiveId": "11a03362fe4752a1",
      "net": ""
     }
    },
    "repairLabel": {
     "ok": true,
     "value": {
-     "primitiveId": "949335a53e1c6535",
+     "primitiveId": "3bbc995d3fa99d04",
      "net": "PROG"
     }
    },
    "finalSettle": {
     "ok": true,
     "value": {
-     "waitedMs": 577,
+     "waitedMs": 590,
      "pendingDocs": []
     }
    },
@@ -397,7 +404,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "978cc2abfae7a24b",
+       "primitiveId": "11a03362fe4752a1",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }

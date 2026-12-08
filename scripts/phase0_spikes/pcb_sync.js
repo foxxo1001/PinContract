@@ -58,18 +58,24 @@ if (out.importChanges !== true) {
 out.padsAfterImport = await padMap();
 out.netsAfterImport = await eda.pcb_Net.getAllNetsName();
 
-// Ratline computation is asynchronous (status "active" right after the trigger)
-// and the page is cursor-based: wait for it to settle, then page to the end.
+// Ratline computation is asynchronous and the page is cursor-based: settle it,
+// then page to the end. Settling must not mean waiting out the deadline:
+// `getCalculatingRatlineStatus()` returns `EPCB_DocumentRatlineCalculatingActiveStatus`
+// (`{"ACTIVE":"active","INACTIVE":"inactive"}`; `lceda-pro doc api` describes it as
+// the state of the ratline-calculation *feature*), and this build was measured
+// to keep answering "active" long after getRatlines() already returned the final
+// list (committed fixtures: status "active", total 1), so the loop below leaves
+// as soon as the status leaves "active" OR the gathered list stops changing.
+// The 20 s deadline stays as the hard cap and is reported as such
+// (settledBy "deadline" + timedOut true), never as "settled".
+const RATLINE_DEADLINE_MS = 20000;
+const RATLINE_POLL_MS = 250;
+// consecutive identical lists needed for "unchanged": a list that is still
+// growing changes every 250 ms, so 3 equal pairs (~1 s of quiet) is the signal.
+const RATLINE_SETTLE_SAMPLES = 3;
+
 out.ratlineStarted = await eda.pcb_Document.startCalculatingRatline();
-async function collectRatlines() {
-  const deadline = Date.now() + 20000;
-  // the status may come back as a string or as {status: "..."} — accept both
-  const norm = v => String(v && typeof v === "object" ? v.status : v).toLowerCase();
-  let status = await eda.pcb_Document.getCalculatingRatlineStatus();
-  while (norm(status) === "active" && Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, 250));
-    status = await eda.pcb_Document.getCalculatingRatlineStatus();
-  }
+async function gatherRatlines() {
   const items = [];
   let cursor, total = 0, pages = 0;
   do {
@@ -79,10 +85,51 @@ async function collectRatlines() {
     cursor = page.cursor;
     pages += 1;
   } while (cursor && pages < 50);
-  return { status, items, total, pages };
+  const signature = total + "|" + pages + "|" + items.map(r =>
+    r.primitiveId || ((r.start ? r.start.x : "?") + "," + (r.start ? r.start.y : "?"))
+  ).join(",");
+  return { items, total, pages, signature };
+}
+async function collectRatlines() {
+  const startedAt = Date.now();
+  const deadline = startedAt + RATLINE_DEADLINE_MS;
+  // the status may come back as a string or as {status: "..."} — accept both
+  const norm = v => String(v && typeof v === "object" ? v.status : v).toLowerCase();
+  let status = await eda.pcb_Document.getCalculatingRatlineStatus();
+  let polls = 0, stable = 0;
+  let settledBy = norm(status) === "active" ? null : "status";
+  let snapshot = null;
+  while (settledBy === null && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, RATLINE_POLL_MS));
+    polls += 1;
+    status = await eda.pcb_Document.getCalculatingRatlineStatus();
+    const next = await gatherRatlines();
+    if (norm(status) !== "active") {
+      settledBy = "status";
+      snapshot = next;
+      break;
+    }
+    stable = (snapshot && snapshot.signature === next.signature) ? stable + 1 : 0;
+    snapshot = next;
+    if (stable >= RATLINE_SETTLE_SAMPLES - 1) {
+      settledBy = "ratlines-unchanged";
+      break;
+    }
+  }
+  if (settledBy === null) settledBy = "deadline";
+  const data = snapshot || await gatherRatlines();
+  return {
+    status, settledBy, timedOut: settledBy === "deadline",
+    polls, waitedMs: Date.now() - startedAt,
+    items: data.items, total: data.total, pages: data.pages
+  };
 }
 const ratlines = await collectRatlines();
 out.ratlineStatus = ratlines.status;
+out.ratlineSettledBy = ratlines.settledBy;
+out.ratlineTimedOut = ratlines.timedOut;
+out.ratlinePolls = ratlines.polls;
+out.ratlineWaitedMs = ratlines.waitedMs;
 out.ratlines = ratlines.items;
 out.ratlineTotal = ratlines.total;
 out.ratlinePages = ratlines.pages;

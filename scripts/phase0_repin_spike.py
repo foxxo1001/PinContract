@@ -1071,6 +1071,10 @@ def main():
         result["stages"]["baseline"] = {
             "pads": len(s0["pcbState"]["pads"]),
             "ratlines": s0["pcbState"].get("ratlineTotal"),
+            # how the async ratline calculation was settled (status / unchanged
+            # list / deadline) — evidence that the wait left early instead of
+            # burning the whole deadline
+            "ratlineSettle": ratline_settle(s0),
             "drc": s0["pcbState"]["drc"]["totalCount"],
             "erc": s0["sch"]["erc"],
             "nets": s0["pcbState"]["nets"],
@@ -1196,6 +1200,7 @@ def main():
         result["stages"]["reopened"] = {
             "pads": len(s2["pcbState"]["pads"]),
             "ratlines": s2["pcbState"].get("ratlineTotal"),
+            "ratlineSettle": ratline_settle(s2),
             "drc": s2["pcbState"]["drc"]["totalCount"],
             # keep the per-violation detail from the reopened project too, so
             # TEST_PLAN §1.1 ("逐条留档") holds for the post-reopen read as well
@@ -1383,6 +1388,22 @@ def nets_txt(value):
     return "(empty)" if not value else str(value)
 
 
+def ratline_settle(probe):
+    """How the async ratline calculation ended, as the probe reported it.
+
+    `deadline` means the 20 s cap was hit and the list was taken anyway: that is
+    reported as such, never relabelled as "settled".
+    """
+    pcb = (probe or {}).get("pcbState") or {}
+    return {
+        "settledBy": pcb.get("ratlineSettledBy"),
+        "timedOut": pcb.get("ratlineTimedOut"),
+        "polls": pcb.get("ratlinePolls"),
+        "waitedMs": pcb.get("ratlineWaitedMs"),
+        "status": pcb.get("ratlineStatus"),
+    }
+
+
 def render_md(result, ok):
     if result.get("mode") == "export-netlist":
         return render_export_md(result, ok)
@@ -1526,6 +1547,11 @@ def render_md(result, ok):
         L += ["## Non-interactive PCB update calls", "",
               f"- `pcb_Document.importChanges(undefined, true)` -> `{ps.get('importChanges')}`",
               f"- `pcb_Document.save()` -> `{ps.get('save')}`",
+              (f"- ratline settle: `settledBy={ps.get('ratlineSettledBy')}`, "
+               f"`timedOut={ps.get('ratlineTimedOut')}`, `polls={ps.get('ratlinePolls')}`, "
+               f"`waitedMs={ps.get('ratlineWaitedMs')}` (status still "
+               f"`{ps.get('ratlineStatus')}` — the build keeps reporting `active` "
+               f"after the list is complete, so the wait exits on an unchanged list)"),
               f"- pad net diff: `{json.dumps(st.get('pcbPadDiff'), ensure_ascii=False)}`", ""]
         drc = ps.get("drc") or {}
         vis = drc.get("violations") or []
