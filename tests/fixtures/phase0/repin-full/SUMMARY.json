@@ -59,39 +59,39 @@
    "net": "PROG"
   }
  },
- "runDir": "<repo>\\tmp\\runs\\20261208T084717Z-repin-full",
+ "runDir": "<repo>\\tmp\\runs\\20261208T092808Z-repin-full",
  "mode": "full",
  "injectFailure": false,
  "stages": {
   "sessions": [
    {
     "tag": "baseline",
-    "opened": "90fe1a68-0aa4-451e-af1b-4dba1e243c9a",
-    "sessionId": "90fe1a68-0aa4-451e-af1b-4dba1e243c9a",
+    "opened": "3e1c4374-04de-4cd7-a749-c69a24032e27",
+    "sessionId": "3e1c4374-04de-4cd7-a749-c69a24032e27",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
    },
    {
     "tag": "repin",
-    "opened": "991f46c4-090d-47c4-8fa0-b90cfb08eae6",
-    "sessionId": "991f46c4-090d-47c4-8fa0-b90cfb08eae6",
+    "opened": "3caa08a8-7164-4c82-ac07-a97d4883dc28",
+    "sessionId": "3caa08a8-7164-4c82-ac07-a97d4883dc28",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
    },
    {
     "tag": "reopened",
-    "opened": "9b05c833-3ad9-4342-be6f-1ebfbadacf84",
-    "sessionId": "9b05c833-3ad9-4342-be6f-1ebfbadacf84",
+    "opened": "1a7b247b-94d5-4cac-a728-f8d114b67ad7",
+    "sessionId": "1a7b247b-94d5-4cac-a728-f8d114b67ad7",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
    },
    {
     "tag": "after-rollback",
-    "opened": "0dfe693f-2fa6-4dc7-944e-f78a5a9fe4ed",
-    "sessionId": "0dfe693f-2fa6-4dc7-944e-f78a5a9fe4ed",
+    "opened": "9cd82405-e953-4ce2-a427-3a6f2925986b",
+    "sessionId": "9cd82405-e953-4ce2-a427-3a6f2925986b",
     "closeStatus": "closed",
     "verified": true,
     "viaAbort": false
@@ -134,6 +134,13 @@
   "baseline": {
    "pads": 102,
    "ratlines": 0,
+   "ratlineSettle": {
+    "settledBy": "ratlines-unchanged",
+    "timedOut": false,
+    "polls": 3,
+    "waitedMs": 1524,
+    "status": "active"
+   },
    "drc": 0,
    "erc": [
     {
@@ -289,7 +296,7 @@
    "afterRemovePinWires": {
     "ok": true,
     "value": {
-     "waitedMs": 651,
+     "waitedMs": 654,
      "pendingDocs": []
     }
    },
@@ -356,21 +363,21 @@
    "repairStubWire": {
     "ok": true,
     "value": {
-     "primitiveId": "d8d44c1b1716eed4",
+     "primitiveId": "d071c6afc17fc3ae",
      "net": ""
     }
    },
    "repairLabel": {
     "ok": true,
     "value": {
-     "primitiveId": "61909ff7c3b2f221",
+     "primitiveId": "ace8f1d2d6d43c33",
      "net": "PROG"
     }
    },
    "finalSettle": {
     "ok": true,
     "value": {
-     "waitedMs": 598,
+     "waitedMs": 608,
      "pendingDocs": []
     }
    },
@@ -405,7 +412,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "d8d44c1b1716eed4",
+       "primitiveId": "d071c6afc17fc3ae",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }
@@ -696,6 +703,10 @@
    ],
    "ratlineStarted": true,
    "ratlineStatus": "active",
+   "ratlineSettledBy": "ratlines-unchanged",
+   "ratlineTimedOut": false,
+   "ratlinePolls": 3,
+   "ratlineWaitedMs": 1382,
    "ratlines": [
     {
      "primitiveId": "rat96a26fc27b9952abe8d8a725ac66abdc54",
@@ -950,9 +961,9 @@
    ]
   },
   "hashesAfter": {
-   "LiIon-555-Breathing-Light.eprj3": "ef4ebe3c69e9430d4bada6c4850d0a3e3b7bb69e731de9baa22967397a4b7c91",
-   "pcb/PCB2.epcb2": "acf24c6499c5ffd648a85876383658e599ec412fb11b07bc0c061d4f4e25508c",
-   "sch/Schematic1/P1.esch2": "375a55e7e5c8bc652008558482e9b23693d846e11698f9e0ae3f7ebf606c2d51",
+   "LiIon-555-Breathing-Light.eprj3": "16a623e0a2927a525c79d91b80f735df29fc561e23b145a4423dc4c5e764cc67",
+   "pcb/PCB2.epcb2": "0a24eb9eeb77f272912354b4175e33b8f5bbf190c7277868c0cba25d086d5f10",
+   "sch/Schematic1/P1.esch2": "fc9df84e6fb5d74ce854c1746f0aa86c02641ffc9bb30d859b7f0ec76d798198",
    "sch/Schematic1/Schematic1.ecfg": "f7e9fe90f9ca42e5fd5e59c8862479327788ca3df9d0144968c5b276b5f9cf32"
   },
   "fileChanges": [
@@ -963,6 +974,13 @@
   "reopened": {
    "pads": 102,
    "ratlines": 1,
+   "ratlineSettle": {
+    "settledBy": "ratlines-unchanged",
+    "timedOut": false,
+    "polls": 3,
+    "waitedMs": 1530,
+    "status": "active"
+   },
    "drc": 5,
    "drcViolations": [
     {
@@ -1049,7 +1067,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "d8d44c1b1716eed4",
+       "primitiveId": "d071c6afc17fc3ae",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }
@@ -1285,7 +1303,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "d8d44c1b1716eed4",
+       "primitiveId": "d071c6afc17fc3ae",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }

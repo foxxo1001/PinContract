@@ -1,7 +1,7 @@
 # PHASE0_SPIKE_REPORT — 单信号真实换脚（Day 1 · 对应 Story 0）
 
 > **状态**：已完成，实测通过（headless 全链路，零可见窗口）。
-> **日期**：2026-12-07 首轮实测｜2026-12-08 按审查意见整改后全量重跑（夹具已换成新逻辑的证据）　**执行环境**：本机 `JLCEDA Pro 4.1.126.e878aa07` + `lceda-pro` CLI
+> **日期**：2026-12-07 首轮实测｜2026-12-08 按审查意见整改后全量重跑｜2026-12-08 收尾轮重跑（飞线等待改为提前退出，夹具与本文哈希全部对齐本次运行）　**执行环境**：本机 `JLCEDA Pro 4.1.126.e878aa07` + `lceda-pro` CLI
 > **参考样本**：`LiIon-555-Breathing-Light/`（仓库外只读样本：USB-C 5V / 1S 锂电 / TLC555 呼吸灯 / 电源路径）
 > **可复现脚本**：[`scripts/phase0_repin_spike.py`](../scripts/phase0_repin_spike.py) + [`scripts/phase0_spikes/`](../scripts/phase0_spikes/)
 > **证据夹具**：[`tests/fixtures/phase0/`](../tests/fixtures/phase0/)（含原始 CLI 调用日志与 SUMMARY）
@@ -203,6 +203,11 @@ U1-5: PROG      -> CHG_LED_A   (新脚入网)
 > 判据 4 的口径提醒：换脚**完成**与换脚**布线完成**是两件事。本次只做换脚与全量同步，不做布线，
 > 因此 DRC 一定新增；上层校验器必须把「预期未布线」与「非预期错误」分开统计，否则会永远判失败。
 
+> 判据 5 的读取口径：`getCalculatingRatlineStatus()` 返回的是 `EPCB_DocumentRatlineCalculatingActiveStatus`
+> （`active` / `inactive`，`lceda-pro doc api` 注明是「飞线计算**功能**状态」），本版 4.1.126 在列表已完整后仍一直答 `active`，
+> 所以等待改为「状态离开 `active` 或连续多次抓取的列表不再变化即退出」，20s 只作硬上限。本次实测三次探测均为
+> `settledBy=ratlines-unchanged`、`polls=3`、`waitedMs≈1.4–1.5s`；改前每次白等满 20s，`--mode full` 整轮 177.5s → 本次 100.9s。
+
 ## 6. DRC / ERC 明细（重开后）
 
 DRC 0 → 5（`state: failed`）：
@@ -234,15 +239,17 @@ ERC 1 → 3（均为 `warn`）：
 
 ## 7. 文件哈希（改前 / 改后 / 回滚后）
 
+下表取自入库夹具同源的 `--mode full` 运行 `tmp/runs/20261208T092808Z-repin-full/`（`tests/fixtures/phase0/repin-full/SUMMARY.json`）：
+
 | 文件 | 改前 | 改后 | 回滚后 |
 | :--- | :--- | :--- | :--- |
-| `LiIon-555-Breathing-Light.eprj3` | `fc28328c671eb5b6…` | `21c6c3d7d6879c68…` | `fc28328c671eb5b6…` ✔ |
-| `pcb/PCB2.epcb2` | `79078318e4892a6b…` | `fbe91b5ab0c67263…` | `79078318e4892a6b…` ✔ |
-| `sch/Schematic1/P1.esch2` | `1d6672ea7481f6a9…` | `f0fc3371d6672786…` | `1d6672ea7481f6a9…` ✔ |
+| `LiIon-555-Breathing-Light.eprj3` | `fc28328c671eb5b6…` | `16a623e0a2927a52…` | `fc28328c671eb5b6…` ✔ |
+| `pcb/PCB2.epcb2` | `79078318e4892a6b…` | `0a24eb9eeb77f272…` | `79078318e4892a6b…` ✔ |
+| `sch/Schematic1/P1.esch2` | `1d6672ea7481f6a9…` | `fc9df84e6fb5d74c…` | `1d6672ea7481f6a9…` ✔ |
 | `sch/Schematic1/Schematic1.ecfg` | `f7e9fe90f9ca42e5…` | 未变 | `f7e9fe90f9ca42e5…` ✔ |
 
 **稳定性说明（重要）**：`改后` 哈希**不能跨轮次断言**——编辑器写入会打 ticket/时间戳，同一换脚两次运行
-三个文件的写后哈希都不同。**可断言的稳定量是「改前」与「回滚后」**，两者逐字节等于
+三个文件的写后哈希都不同（本轮即与上一轮入库夹具不同，两者都正确）。**可断言的稳定量是「改前」与「回滚后」**，两者逐字节等于
 [`tests/fixtures/phase0/555-baseline.sha256`](../tests/fixtures/phase0/555-baseline.sha256)（哈希轨道 B，原始字节）。
 
 ## 8. 原子回滚（故障注入实测）

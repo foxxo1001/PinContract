@@ -3,7 +3,7 @@
 **Aborted:** `InjectedFailure: INJECTED FAILURE: aborting after the schematic write, before the PCB update (rollback must restore the baseline)`
 
 - signal **CHG_LED_A**: pin `R4-2` -> pin `U1-5` (donor net `PROG`, survivor `R3-1`)
-- run dir: `<repo>\tmp\runs\20261208T085020Z-repin-full-inject`
+- run dir: `<repo>\tmp\runs\20261208T093003Z-repin-full-inject`
 - inject-failure: `True`
 
 ## File hashes (before only — the run aborted before the after-hash stage)
@@ -21,9 +21,9 @@ Restored state vs pristine baseline: `{"changed": [], "missing": [], "added": []
 
 | phase | sessionId | close status | `session list` verified | via abort |
 |---|---|---|---|---|
-| `baseline` | `fe94662b-91eb-4e07-acb4-13d7e435cfd4` | `closed` | **True** | False |
-| `abort` | `3c69dfeb-6a35-4867-ab16-8af23ef80f57` | `closed` | **True** | False |
-| `after-injected-rollback` | `cd194a1d-797c-4f2a-b51d-5cb8558631ea` | `closed` | **True** | False |
+| `baseline` | `ba93bd77-f35f-45a0-b22b-08007d297206` | `closed` | **True** | False |
+| `abort` | `ae18ce38-ecb5-48d1-a742-a6757ebcc50a` | `closed` | **True** | False |
+| `after-injected-rollback` | `0bfdf596-601a-425e-96bd-7a9c8acdf32d` | `closed` | **True** | False |
 
 ## Atomic rollback after the injected failure
 

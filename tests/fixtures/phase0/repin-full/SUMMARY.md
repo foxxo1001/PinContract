@@ -1,7 +1,7 @@
 # Phase 0 re-pin spike — PASS
 
 - signal **CHG_LED_A**: pin `R4-2` -> pin `U1-5` (donor net `PROG`, survivor `R3-1`)
-- run dir: `<repo>\tmp\runs\20261208T084717Z-repin-full`
+- run dir: `<repo>\tmp\runs\20261208T092808Z-repin-full`
 - inject-failure: `False`
 
 ## Acceptance criteria (this is what `ok` means)
@@ -49,9 +49,9 @@
 
 | file | before | after | changed |
 |---|---|---|---|
-| `LiIon-555-Breathing-Light.eprj3` | `fc28328c671eb5b6` | `ef4ebe3c69e9430d` | yes |
-| `pcb/PCB2.epcb2` | `79078318e4892a6b` | `acf24c6499c5ffd6` | yes |
-| `sch/Schematic1/P1.esch2` | `1d6672ea7481f6a9` | `375a55e7e5c8bc65` | yes |
+| `LiIon-555-Breathing-Light.eprj3` | `fc28328c671eb5b6` | `16a623e0a2927a52` | yes |
+| `pcb/PCB2.epcb2` | `79078318e4892a6b` | `0a24eb9eeb77f272` | yes |
+| `sch/Schematic1/P1.esch2` | `1d6672ea7481f6a9` | `fc9df84e6fb5d74c` | yes |
 | `sch/Schematic1/Schematic1.ecfg` | `f7e9fe90f9ca42e5` | `f7e9fe90f9ca42e5` | no |
 
 ## Rollback
@@ -65,10 +65,10 @@
 
 | phase | sessionId | close status | `session list` verified | via abort |
 |---|---|---|---|---|
-| `baseline` | `90fe1a68-0aa4-451e-af1b-4dba1e243c9a` | `closed` | **True** | False |
-| `repin` | `991f46c4-090d-47c4-8fa0-b90cfb08eae6` | `closed` | **True** | False |
-| `reopened` | `9b05c833-3ad9-4342-be6f-1ebfbadacf84` | `closed` | **True** | False |
-| `after-rollback` | `0dfe693f-2fa6-4dc7-944e-f78a5a9fe4ed` | `closed` | **True** | False |
+| `baseline` | `3e1c4374-04de-4cd7-a749-c69a24032e27` | `closed` | **True** | False |
+| `repin` | `3caa08a8-7164-4c82-ac07-a97d4883dc28` | `closed` | **True** | False |
+| `reopened` | `1a7b247b-94d5-4cac-a728-f8d114b67ad7` | `closed` | **True** | False |
+| `after-rollback` | `9cd82405-e953-4ce2-a427-3a6f2925986b` | `closed` | **True** | False |
 
 ## Reference sample `<sample>`
 
@@ -80,6 +80,7 @@
 
 - `pcb_Document.importChanges(undefined, true)` -> `True`
 - `pcb_Document.save()` -> `True`
+- ratline settle: `settledBy=ratlines-unchanged`, `timedOut=False`, `polls=3`, `waitedMs=1382` (status still `active` — the build keeps reporting `active` after the list is complete, so the wait exits on an unchanged list)
 - pad net diff: `{"R4-2@541.5,338.6": ["CHG_LED_A", ""], "U1-5@482.3,584.8": ["PROG", "CHG_LED_A"]}`
 
 ### DRC right after the PCB update
