@@ -63,18 +63,28 @@ await eda.dmt_EditorControl.activateDocument(pcbTab);
 await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 120000);
 const ratlineStarted = await eda.pcb_Document.startCalculatingRatline();
 
-// Ratline computation is asynchronous: polling right after the trigger returns
-// status "active" and a possibly short list. Wait for it to settle (bounded),
-// then page through the cursor so a larger board is never silently truncated.
-async function collectRatlines() {
-  const deadline = Date.now() + 20000;
-  // the status may come back as a string or as {status: "..."} — accept both
-  const norm = v => String(v && typeof v === "object" ? v.status : v).toLowerCase();
-  let status = await eda.pcb_Document.getCalculatingRatlineStatus();
-  while (norm(status) === "active" && Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, 250));
-    status = await eda.pcb_Document.getCalculatingRatlineStatus();
-  }
+// Ratline computation is asynchronous: the list can still be short right after
+// the trigger. Settle it before paging so a larger board is never silently
+// truncated — but never by sitting on the deadline, which is what polling the
+// status alone did:
+//   * `getCalculatingRatlineStatus()` returns `EPCB_DocumentRatlineCalculatingActiveStatus`
+//     (`{"ACTIVE":"active","INACTIVE":"inactive"}`; `lceda-pro doc api` describes it as
+//     the state of the ratline-calculation *feature*), not of a running task:
+//     this build answers "active" forever, list complete or not;
+//   * so leave as soon as the status leaves "active", and leave as soon as the
+//     gathered list stops changing (committed fixtures: status "active", total 1).
+//     The status-only loop burned the full 20 s deadline on every probe
+//     (full-round wall clock 83.1 s -> 177.5 s; PR spike-polish).
+// The deadline stays as the hard cap; hitting it is reported as such
+// (settledBy "deadline" + timedOut true), never as "settled".
+const RATLINE_DEADLINE_MS = 20000;
+const RATLINE_POLL_MS = 250;
+// consecutive gathered lists that must be identical before "unchanged" counts:
+// a list that is still growing changes every 250 ms, so 3 equal pairs (~1 s of
+// quiet) is the settle signal, not a single equal pair.
+const RATLINE_SETTLE_SAMPLES = 3;
+
+async function gatherRatlines() {
   const items = [];
   let cursor, total = 0, pages = 0;
   do {
@@ -84,7 +94,47 @@ async function collectRatlines() {
     cursor = page.cursor;
     pages += 1;
   } while (cursor && pages < 50);
-  return { status, items, total, pages };
+  // identity of a gathering: the count plus the ratline ids, so "unchanged"
+  // means the same ratlines, not merely the same number of them
+  const signature = total + "|" + pages + "|" + items.map(r =>
+    r.primitiveId || ((r.start ? r.start.x : "?") + "," + (r.start ? r.start.y : "?"))
+  ).join(",");
+  return { items, total, pages, signature };
+}
+
+async function collectRatlines() {
+  const startedAt = Date.now();
+  const deadline = startedAt + RATLINE_DEADLINE_MS;
+  // the status may come back as a string or as {status: "..."} — accept both
+  const norm = v => String(v && typeof v === "object" ? v.status : v).toLowerCase();
+  let status = await eda.pcb_Document.getCalculatingRatlineStatus();
+  let polls = 0, stable = 0;
+  let settledBy = norm(status) === "active" ? null : "status";
+  let snapshot = null;
+  while (settledBy === null && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, RATLINE_POLL_MS));
+    polls += 1;
+    status = await eda.pcb_Document.getCalculatingRatlineStatus();
+    const next = await gatherRatlines();
+    if (norm(status) !== "active") {
+      settledBy = "status";
+      snapshot = next;
+      break;
+    }
+    stable = (snapshot && snapshot.signature === next.signature) ? stable + 1 : 0;
+    snapshot = next;
+    if (stable >= RATLINE_SETTLE_SAMPLES - 1) {
+      settledBy = "ratlines-unchanged";
+      break;
+    }
+  }
+  if (settledBy === null) settledBy = "deadline";
+  const data = snapshot || await gatherRatlines();
+  return {
+    status, settledBy, timedOut: settledBy === "deadline",
+    polls, waitedMs: Date.now() - startedAt,
+    items: data.items, total: data.total, pages: data.pages
+  };
 }
 const ratlines = await collectRatlines();
 
@@ -124,6 +174,8 @@ return {
   sch: { consistent, erc, netlist, wires: wireInfo, netLabels },
   pcbState: {
     ratlineStarted, ratlineStatus: ratlines.status,
+    ratlineSettledBy: ratlines.settledBy, ratlineTimedOut: ratlines.timedOut,
+    ratlinePolls: ratlines.polls, ratlineWaitedMs: ratlines.waitedMs,
     ratlines: ratlines.items,
     ratlineTotal: ratlines.total,
     ratlinePages: ratlines.pages,
