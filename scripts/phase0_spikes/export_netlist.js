@@ -39,6 +39,7 @@
 
 const A = __CLI__.args;
 if (!A || !A.uri) throw new Error("args.uri is required (absolute directory, trailing slash)");
+if (!A.badDir) throw new Error("args.badDir is required (a directory path that must not exist)");
 
 const FILES = {
   schJlcEda: "sch-JLCEDA.enet",     // 原理图网表 · 嘉立创 EDA 专业版格式（与样本 exports/*.enet 同格式）
@@ -153,17 +154,23 @@ out.drcDetailed = {
 
 // ---- informational: which document must be active for a netlist export ----
 // Recorded, not asserted: it explains why each export runs while its own
-// document is active instead of batching everything at the end.
-out.crossDocumentProbe = { fetchedWhilePcbActive: null };
+// document is active instead of batching everything at the end. The measured
+// fact is that `getNetlistFile` returns **undefined** when the other document is
+// active; handing that undefined to the writer is what surfaces the downstream
+// `FileReader: parameter 1 is not of type 'Blob'`. Both halves are recorded so
+// the report cannot mis-attribute the cause.
+out.crossDocumentProbe = { requestedWhile: "pcb" };
 try {
   const f = await eda.sch_ManufactureData.getNetlistFile("cross-document", ESYS_NetlistType.PROTEL2);
-  out.crossDocumentProbe.apiReturned = !!f;
+  out.crossDocumentProbe.apiReturned = f !== undefined && f !== null;
+  out.crossDocumentProbe.writerInput = out.crossDocumentProbe.apiReturned ? "File" : "undefined";
+  // Intentionally still handed to the writer when undefined: that is the observed
+  // symptom, and it is what the probe must not mistake for "the File was broken".
   out.crossDocumentProbe.saved = await eda.sys_FileSystem.saveFileToFileSystem(
     A.uri, f, "cross-document-probe.txt");
 } catch (e) {
   out.crossDocumentProbe.threw = String((e && e.message) || e);
 }
-out.crossDocumentProbe.fetchedWhilePcbActive = "recorded";
 
 try {
   const stale = await eda.sys_FileSystem.readFileFromFileSystem(A.uri + "cross-document-probe.txt");

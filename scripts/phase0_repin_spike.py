@@ -101,6 +101,20 @@ BASELINE_MANIFEST = next((p for p in _BASELINE_CANDIDATES if p.exists()),
                          _BASELINE_CANDIDATES[0])
 REPO_FILES = ["LiIon-555-Breathing-Light.eprj3", "pcb/PCB2.epcb2",
               "sch/Schematic1/P1.esch2", "sch/Schematic1/Schematic1.ecfg"]
+# The three project files a real re-pin MUST rewrite; the fourth (Schematic1.ecfg)
+# is expected to stay untouched. This is what turns "something changed" into
+# "the right files changed" and what catches a silent no-op (pitfall 1).
+EXPECTED_CHANGED = ["LiIon-555-Breathing-Light.eprj3", "pcb/PCB2.epcb2",
+                    "sch/Schematic1/P1.esch2"]
+
+
+class InjectedFailure(RuntimeError):
+    """Raised only by --inject-failure at the injection point.
+
+    Anything else that aborts a run is a real defect and must never be reported as
+    a clean PASS just because the rollback happened to restore the files.
+    """
+
 
 # lceda-pro binary: --lceda-bin, then $LCEDA_PRO_BIN, then PATH. Resolved in main().
 # Never hardcoded (AGENTS.md §4.3.3 / docs/INTERFACES.md §5.1.1).
@@ -129,7 +143,9 @@ def redact(text):
         forward = value.replace("\\", "/")
         if forward != value:
             values.append((forward, placeholder))
-    for value, placeholder in values:
+    # Longest prefix first: <repo>/tmp/555-spike/... contains <repo>, and a sample
+    # that sits inside the repo path must still become <sample>, not <repo>.
+    for value, placeholder in sorted(values, key=lambda pair: len(pair[0]), reverse=True):
         for depth in (3, 2, 1):          # nested JSON escaping levels
             lit = value.replace("\\", "\\" * (2 ** (depth - 1)))
             out = out.replace(lit, placeholder)
@@ -166,7 +182,7 @@ class Run:
         ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.dir = ROOT / "tmp" / "runs" / f"{ts}-{tag}"
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.calls = (self.dir / "calls.jsonl").open("a", encoding="utf-8")
+        self.calls = (self.dir / "calls.jsonl").open("a", encoding="utf-8", newline="\n")
         self.n = 0
 
     def log(self, msg):
@@ -182,7 +198,8 @@ class Run:
         }, ensure_ascii=False)) + "\n")
         self.calls.flush()
         (self.dir / f"call{self.n:02d}-{name}.json").write_text(
-            redact(json.dumps(payload, ensure_ascii=False, indent=1)), encoding="utf-8")
+            redact(json.dumps(payload, ensure_ascii=False, indent=1)), encoding="utf-8",
+            newline="\n")
         return payload
 
     def close(self):
@@ -295,15 +312,71 @@ def stash_from_original(run):
     return {rel: sha256_file(dst / rel) for rel in REPO_FILES}
 
 
-def restore_files(run, src=None):
+def remove_extra_files(base, baseline):
+    """Delete files that are not part of the baseline set.
+
+    A rollback that only overwrites its own files leaves whatever the run (or the
+    editor) created behind, and `docs/INTERFACES.md §5.4` requires the restoration
+    to remove those too — otherwise "hash diff is clean" is not a true statement.
+    """
+    base = Path(base)
+    removed = []
+    for dirpath, _dirnames, filenames in os.walk(base):
+        for fn in filenames:
+            full = Path(dirpath) / fn
+            rel = str(full.relative_to(base)).replace("\\", "/")
+            if rel not in baseline:
+                full.unlink()
+                removed.append(rel)
+    return sorted(removed)
+
+
+def restore_files(run, src=None, baseline=None):
+    """Put the working copy back to the baseline: drop extras, then overwrite."""
     src = src or (run.dir / "stash")
+    baseline = baseline if baseline is not None else load_baseline()
+    removed = remove_extra_files(COPY, baseline)
     for rel in REPO_FILES:
         shutil.copy2(src / rel, COPY / rel)
-    return {rel: sha256_file(COPY / rel) for rel in REPO_FILES}
+    return {"hashes": {rel: sha256_file(COPY / rel) for rel in REPO_FILES},
+            "removedExtraFiles": removed}
 
 
 def restore_files_from(run, source):
     return restore_files(run, source)
+
+
+def ensure_working_copy(run, baseline):
+    """Make sure COPY is a complete copy of the reference sample.
+
+    The working copy lives under gitignored `tmp/`, so a clean checkout has none
+    at all: without this, every mode died with FileNotFoundError before doing any
+    work. A copy that is missing files (or carries extras) cannot be repaired
+    file-by-file either — the baseline covers 15 files, the stash only the 4 the
+    run writes — so it is rebuilt from the hash-verified reference sample.
+    """
+    if COPY.is_dir():
+        before = diff_hashes(tree_hashes(COPY), baseline)
+    else:
+        before = {"changed": [], "missing": sorted(baseline), "added": []}
+    info = {"copyDir": redact(str(COPY)), "existedBefore": COPY.is_dir(), "before": before}
+    needs_rebuild = (not COPY.is_dir()) or bool(before["missing"]) or bool(before["added"])
+    if needs_rebuild:
+        shutil.rmtree(COPY, ignore_errors=True)
+        COPY.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(ORIGINAL, COPY)
+        after = diff_hashes(tree_hashes(COPY), baseline)
+        run.log(f"  working copy: rebuilt from the reference sample "
+                f"(existed={info['existedBefore']} missing={len(before['missing'])} "
+                f"added={len(before['added'])}) -> "
+                f"{'PRISTINE' if not any(after.values()) else json.dumps(after)}")
+        if any(after.values()):
+            raise RuntimeError("rebuilt working copy does not match the baseline: "
+                               + json.dumps(after))
+        info.update({"rebuilt": True, "after": after})
+    else:
+        info.update({"rebuilt": False, "after": before})
+    return info
 
 
 # --------------------------------------------------------------------------- #
@@ -319,16 +392,55 @@ def open_headless(run, tag):
     return sid
 
 
-def close_session(run, sid, tag):
-    cli(run, f"session-close-{tag}",
-        ["session", "close", "--session", sid, "--destroy", "true"], expect_ok=False)
+def _session_alive(run, sid, tag):
+    """True/False/None: is this session still listed as alive?"""
+    p = cli(run, f"session-list-{tag}", ["session", "list"], expect_ok=False)
+    items = p.get("value")
+    if not isinstance(items, list):
+        return None
+    return any(s.get("sessionId") == sid and s.get("status") != "closed" for s in items)
 
 
-def reopen_and_read(run, tag):
+def close_session(run, sid, tag, strict=True):
+    """Close a session and *prove* it is gone with `session list`.
+
+    `session close --destroy true` is best-effort; the report claims a `session
+    list` re-check, so the check lives here (and lands in calls.jsonl) instead of
+    only in prose, with `session abort` as the fallback for a window that will not
+    close (`docs/INTERFACES.md §5.4`).
+    """
+    res = {"sessionId": sid, "closeStatus": None, "verified": False, "viaAbort": False}
+    p = cli(run, f"session-close-{tag}",
+            ["session", "close", "--session", sid, "--destroy", "true"], expect_ok=False)
+    res["closeStatus"] = (p.get("value") or {}).get("status") if p.get("ok") else False
+    alive = _session_alive(run, sid, tag)
+    if alive is False:
+        res["verified"] = True
+    elif alive is None:
+        res["verified"] = None          # list unreadable: no claim either way
+    else:
+        run.log(f"  [session] {sid} still listed after close -> session abort")
+        cli(run, f"session-abort-{tag}", ["session", "abort", "--session", sid],
+            expect_ok=False)
+        res["viaAbort"] = True
+        res["verified"] = _session_alive(run, sid, f"{tag}-after-abort") is False
+    if strict and res["verified"] is not True:
+        why = ("`session list` could not be read, so the close cannot be proven"
+               if res["verified"] is None
+               else "still listed as alive after close/abort")
+        raise RuntimeError(f"session {sid}: {why}: " + json.dumps(res))
+    return res
+
+
+def reopen_and_read(run, tag, sink=None):
     sid = open_headless(run, tag)
-    state = invoke(run, sid, f"read-state-{tag}", "read_state.js")
-    close_session(run, sid, tag)
-    return state
+    try:
+        return invoke(run, sid, f"read-state-{tag}", "read_state.js")
+    finally:
+        # release even when the read throws, otherwise the headless window leaks
+        res = close_session(run, sid, tag, strict=False)
+        if sink is not None:
+            sink.append({"tag": tag, "opened": sid, **res})
 
 
 # --------------------------------------------------------------------------- #
@@ -358,8 +470,78 @@ def nets_from_protel2(text):
     return nets
 
 
+def pad_index(pads):
+    """Index physical pads, not pad names.
+
+    `designator-padNumber` is NOT unique on this board: SW1-4 is one footprint
+    with four physical pads, so keying by the name alone silently drops three of
+    the 102 pads (and hides a whole class of regressions).
+    """
+    out = {}
+    for p in pads or []:
+        x, y = p.get("x"), p.get("y")
+        key = (p.get("key"),
+               round(float(x), 4) if x is not None else None,
+               round(float(y), 4) if y is not None else None)
+        out[key] = {"key": p.get("key"), "net": p.get("net", ""),
+                    "x": x, "y": y, "primitiveId": p.get("primitiveId")}
+    return out
+
+
 def pad_net_map(pads):
-    return {p["key"]: p["net"] for p in pads}
+    return {k: v["net"] for k, v in pad_index(pads).items()}
+
+
+def nets_for_pin(index, pin):
+    """Nets carried by every physical pad of one pin name (normally exactly one)."""
+    return sorted({v["net"] for k, v in index.items() if k[0] == pin})
+
+
+def lines_signature(lines):
+    """Net/layer/endpoints tuple list: the PCB copper that must NOT move."""
+    return sorted((ln.get("net", ""), ln.get("layer"), ln.get("x1"), ln.get("y1"),
+                   ln.get("x2"), ln.get("y2")) for ln in lines or [])
+
+
+def attribute_drc(violations, before, after):
+    """Name both objects of every DRC violation in the re-pin's own terms.
+
+    TEST_PLAN §1.1 classifies the expected DRC delta by *what collides*:
+    residual track of the signal net vs the detached old pin, versus residual
+    track of the donor net vs the newly joined pin. Those are different cases and
+    only the primitive ids say which is which, so resolve them here instead of
+    hand-writing the attribution in prose.
+    """
+    tracks, pads = {}, {}
+    for state in (before, after):
+        pcb = (state or {}).get("pcbState") or {}
+        for ln in pcb.get("lines") or []:
+            if ln.get("primitiveId"):
+                tracks[ln["primitiveId"]] = ln.get("net", "")
+        for p in pcb.get("pads") or []:
+            if p.get("primitiveId"):
+                pads[p["primitiveId"]] = p
+    before_net = {p["primitiveId"]: p.get("net", "") for p in (before or {}).get("pcbState", {}).get("pads") or []
+                  if p.get("primitiveId")}
+
+    def describe(pid, kind):
+        if not pid:
+            return None
+        if pid in pads:
+            p = pads[pid]
+            return {"id": pid, "kind": "pad", "pin": p.get("key"),
+                    "net": p.get("net", ""), "netBefore": before_net.get(pid)}
+        if pid in tracks:
+            return {"id": pid, "kind": "track", "net": tracks[pid]}
+        return {"id": pid, "kind": (kind or "unknown").lower()}
+
+    out = []
+    for v in violations or []:
+        out.append({"rule": v.get("ruleName"), "type": v.get("errorType"),
+                    "position": v.get("position"),
+                    "obj1": describe(v.get("obj1"), v.get("obj1Type")),
+                    "obj2": describe(v.get("obj2"), v.get("obj2Type"))})
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -369,51 +551,70 @@ def judge(before, after):
     sig, donor = PLAN["signal"], PLAN["donor"]
     old, new, other, surv = PLAN["oldPin"], PLAN["newPin"], PLAN["otherPin"], PLAN["donorSurvivor"]
 
-    pb, pa = pad_net_map(before["pcbState"]["pads"]), pad_net_map(after["pcbState"]["pads"])
+    bi, ai = pad_index(before["pcbState"]["pads"]), pad_index(after["pcbState"]["pads"])
+    pb, pa = {k: v["net"] for k, v in bi.items()}, {k: v["net"] for k, v in ai.items()}
     nb0, nb1 = nets_from_protel2(before["sch"]["netlist"]), nets_from_protel2(after["sch"]["netlist"])
 
     def pins(nets, net):
         return sorted(p[0] for p in nets.get(net, []))
 
-    unrelated_b = {k: v for k, v in pb.items() if k not in (old, new)}
-    unrelated_a = {k: v for k, v in pa.items() if k not in (old, new)}
-    unrelated_diff = sorted(k for k in set(unrelated_b) | set(unrelated_a)
+    def label(k):
+        return f"{k[0]}@{k[1]},{k[2]}"
+
+    unrelated_b = {k: v for k, v in pb.items() if k[0] not in (old, new)}
+    unrelated_a = {k: v for k, v in pa.items() if k[0] not in (old, new)}
+    unrelated_diff = sorted(label(k) for k in set(unrelated_b) | set(unrelated_a)
                             if unrelated_b.get(k) != unrelated_a.get(k))
+
+    lb = lines_signature(before["pcbState"].get("lines"))
+    la = lines_signature(after["pcbState"].get("lines"))
+    lines_diff = sorted(set(lb) ^ set(la))
 
     ratlines = after["pcbState"]["ratlines"]
     sig_ratlines = [r for r in ratlines if r.get("net") == sig]
 
+    old_before, old_after = nets_for_pin(bi, old), nets_for_pin(ai, old)
+    new_before, new_after = nets_for_pin(bi, new), nets_for_pin(ai, new)
+    other_before, other_after = nets_for_pin(bi, other), nets_for_pin(ai, other)
+    surv_before, surv_after = nets_for_pin(bi, surv), nets_for_pin(ai, surv)
+
     return {
         "oldPin": {
             "key": old,
-            "netBefore": pb.get(old), "netAfter": pa.get(old),
-            "detached": pb.get(old) == sig and pa.get(old) != sig,
+            "netBefore": old_before, "netAfter": old_after,
+            "detached": old_before == [sig] and sig not in old_after,
             "schematicNetBefore": pins(nb0, sig), "schematicNetAfter": pins(nb1, sig),
         },
         "newPin": {
             "key": new,
-            "netBefore": pb.get(new), "netAfter": pa.get(new),
-            "joined": pa.get(new) == sig,
-            "donorNetBefore": pb.get(new),
+            "netBefore": new_before, "netAfter": new_after,
+            "joined": new_after == [sig],
+            "donorNetBefore": new_before,
         },
         "donorSurvivor": {
-            "key": surv, "netBefore": pb.get(surv), "netAfter": pa.get(surv),
-            "unchanged": pb.get(surv) == pa.get(surv) == donor,
+            "key": surv, "netBefore": surv_before, "netAfter": surv_after,
+            "unchanged": surv_before == surv_after == [donor],
             "schematicPinsAfter": pins(nb1, donor),
         },
         "otherEndOfSignal": {
-            "key": other, "netBefore": pb.get(other), "netAfter": pa.get(other),
-            "unchanged": pb.get(other) == pa.get(other) == sig,
+            "key": other, "netBefore": other_before, "netAfter": other_after,
+            "unchanged": other_before == other_after == [sig],
         },
         "unrelatedPadsChanged": unrelated_diff,
         "unrelatedPadsUnchanged": not unrelated_diff,
         "padCount": {"before": len(pb), "after": len(pa)},
+        "distinctPadNames": {"before": len({k[0] for k in pb}), "after": len({k[0] for k in pa})},
+        "unrelatedLinesUnchanged": lb == la,
+        "lineCount": {"before": len(lb), "after": len(la)},
+        "linesChangedSample": [list(x) for x in lines_diff[:10]],
         "signalRatlinesAfter": sig_ratlines,
         "ratlineAsExpected": bool(sig_ratlines),
         "ratlineTotalBefore": before["pcbState"].get("ratlineTotal"),
         "ratlineTotalAfter": after["pcbState"].get("ratlineTotal"),
         "drcBefore": before["pcbState"]["drc"]["totalCount"],
         "drcAfter": after["pcbState"]["drc"]["totalCount"],
+        "drcAttribution": attribute_drc(after["pcbState"]["drc"].get("violations"),
+                                        before, after),
         "ercBefore": before["sch"]["erc"],
         "ercAfter": after["sch"]["erc"],
         "netsBefore": before["pcbState"]["nets"],
@@ -512,7 +713,10 @@ def export_netlist(run, result, baseline, args):
         exp = invoke(run, session, "export-netlist", "export_netlist.js",
                      {"uri": uri_dir(out_dir), "badDir": uri_dir(bad_dir)}, timeout=1200)
     finally:
-        close_session(run, session, "export")
+        # record the `session list` re-check next to the session id, so the
+        # "closed and verified" claim is auditable from SUMMARY.json too
+        result["stages"].setdefault("sessions", []).append(
+            {"tag": "export", "opened": session, **close_session(run, session, "export")})
     stage["probe"] = exp
     ok = True
 
@@ -599,7 +803,8 @@ def export_netlist(run, result, baseline, args):
                          for n, v in stage["exports"].items()},
     }
     (out_dir / "native-checks.json").write_text(
-        redact(json.dumps(native, ensure_ascii=False, indent=1)), encoding="utf-8")
+        redact(json.dumps(native, ensure_ascii=False, indent=1)), encoding="utf-8",
+        newline="\n")
     stage["nativeChecks"] = {
         "file": "native-checks.json",
         "sha256": sha256_file(out_dir / "native-checks.json"),
@@ -808,6 +1013,9 @@ def main():
     baseline = load_baseline()
     result = {"plan": PLAN, "runDir": redact(str(run.dir)), "mode": args.mode,
               "injectFailure": args.inject_failure, "stages": {}}
+    # every session opened by this run, with its `session list` close verification
+    sessions = []
+    result["stages"]["sessions"] = sessions
     session = None
     ok = False
     # keeps the baseline read for the recovery path (atomic-rollback proof)
@@ -830,8 +1038,10 @@ def main():
         if any(orig_diff.values()):
             raise RuntimeError("original project is not pristine; aborting before any write")
 
-        copy = tree_hashes(COPY)
-        copy_diff = diff_hashes(copy, baseline)
+        # tmp/ is gitignored: a clean checkout has no working copy at all.
+        boot = ensure_working_copy(run, baseline)
+        result["stages"]["workingCopy"] = boot
+        copy_diff = boot["after"]
         run.log(f"  working copy: changed={copy_diff['changed']} -> "
                 f"{'PRISTINE' if not any(copy_diff.values()) else 'dirty'}")
         if args.mode == "rollback-only":
@@ -909,7 +1119,8 @@ def main():
                                + json.dumps(plan_check, ensure_ascii=False))
         run.log(f"  plan verified: {PLAN['signal']} {PLAN['oldPin']}->{PLAN['newPin']}, "
                 f"wire={sig_wire['id']}, label={label['attrId']}")
-        close_session(run, session, "baseline")
+        sessions.append({"tag": "baseline", "opened": session,
+                         **close_session(run, session, "baseline")})
         session = None
 
         # ---------------- stage 2: hashes before --------------------------- #
@@ -929,6 +1140,10 @@ def main():
             "signalNet": PLAN["signal"],
             "targetComponentId": tgt["componentId"],
             "targetPinId": tgt_pin["pinId"],
+            # for the pitfall-3 NO_CONNECT guard inside repin.js
+            "targetPinNumber": tgt_pin["pinNumber"],
+            "targetPinX": tgt_pin["x"],
+            "targetPinY": tgt_pin["y"],
             "wireId": sig_wire["id"],
             "newLine": PLAN["newLine"],
             "labelId": label["attrId"],
@@ -945,8 +1160,8 @@ def main():
                 f"{sorted(p[0] for p in nets_after_repin.get(PLAN['donor'], []))}")
 
         if args.inject_failure:
-            raise RuntimeError("INJECTED FAILURE: aborting after the schematic write, "
-                               "before the PCB update (rollback must restore the baseline)")
+            raise InjectedFailure("INJECTED FAILURE: aborting after the schematic write, "
+                                  "before the PCB update (rollback must restore the baseline)")
 
         # ---------------- stage 4: PCB full update ------------------------- #
         run.log("\n[4] non-interactive full PCB update")
@@ -961,7 +1176,8 @@ def main():
         run.log(f"  pad net changes: {json.dumps(changed, ensure_ascii=False)}")
         run.log(f"  ratlines after import: {sync.get('ratlineTotal')} "
                 f"{[(r.get('net'), r.get('start'), r.get('end')) for r in (sync.get('ratlines') or [])][:5]}")
-        close_session(run, session, "repin")
+        sessions.append({"tag": "repin", "opened": session,
+                         **close_session(run, session, "repin")})
         session = None
 
         # ---------------- stage 5: hashes after ---------------------------- #
@@ -976,11 +1192,15 @@ def main():
 
         # ---------------- stage 6: reopen + verify ------------------------- #
         run.log("\n[6] reopen from disk and verify")
-        s2 = reopen_and_read(run, "reopened")
+        s2 = reopen_and_read(run, "reopened", sink=sessions)
         result["stages"]["reopened"] = {
             "pads": len(s2["pcbState"]["pads"]),
             "ratlines": s2["pcbState"].get("ratlineTotal"),
             "drc": s2["pcbState"]["drc"]["totalCount"],
+            # keep the per-violation detail from the reopened project too, so
+            # TEST_PLAN §1.1 ("逐条留档") holds for the post-reopen read as well
+            "drcViolations": s2["pcbState"]["drc"].get("violations"),
+            "drcState": s2["pcbState"]["drc"].get("state"),
             "erc": s2["sch"]["erc"],
         }
         j = judge(s0, s2)
@@ -1003,15 +1223,17 @@ def main():
         restore = restore_files(run)
         rb = tree_hashes(COPY)
         rbd = diff_hashes(rb, baseline)
-        result["stages"]["rollback"] = {"restored": restore, "diff": rbd,
-                                        "ok": not any(rbd.values())}
-        run.log(f"  restored {len(restore)} files; hash diff vs baseline: "
+        result["stages"]["rollback"] = {"restored": restore["hashes"],
+                                        "removedExtraFiles": restore["removedExtraFiles"],
+                                        "diff": rbd, "ok": not any(rbd.values())}
+        run.log(f"  restored {len(restore['hashes'])} files; removed extras: "
+                f"{restore['removedExtraFiles'] or 'none'}; hash diff vs baseline: "
                 f"changed={rbd['changed']} missing={rbd['missing']} added={rbd['added']}")
         if any(rbd.values()):
             raise RuntimeError("rollback did not reproduce the baseline hashes")
 
         run.log("  reopening the restored project to prove it reads back as the baseline")
-        s3 = reopen_and_read(run, "after-rollback")
+        s3 = reopen_and_read(run, "after-rollback", sink=sessions)
         same_netlist = s3["sch"]["netlist"] == s0["sch"]["netlist"]
         same_pads = pad_net_map(s3["pcbState"]["pads"]) == pad_net_map(s0["pcbState"]["pads"])
         result["stages"]["rollbackVerify"] = {
@@ -1040,33 +1262,71 @@ def main():
         result["stages"]["originalUntouchedFinal"] = {**od2, "ok": not any(od2.values())}
         run.log(f"\n[8] original project untouched: {'YES' if not any(od2.values()) else 'NO ' + json.dumps(od2)}")
 
-        ok = (not any(fd.values())) and (not any(od2.values()))
+        # ---------------- stage 9: acceptance criteria --------------------- #
+        # The four PCB judgments, the two non-interactive write results and the
+        # expected file changes are what the run exists to prove; the rollback
+        # alone must never be enough to print PASS (a silent no-op would pass).
+        sync = result["stages"]["pcbSync"]
+        criteria = {
+            "oldPinDetached": bool(j["oldPin"]["detached"]),
+            "newPinJoined": bool(j["newPin"]["joined"]),
+            "otherEndpointsUnchanged": bool(j["donorSurvivor"]["unchanged"]
+                                            and j["otherEndOfSignal"]["unchanged"]),
+            "unrelatedPadsUnchanged": bool(j["unrelatedPadsUnchanged"]),
+            "unrelatedLinesUnchanged": bool(j["unrelatedLinesUnchanged"]),
+            "expectedRatlineMarked": bool(j["ratlineAsExpected"]),
+            "importChangesTrue": sync.get("importChanges") is True,
+            "pcbSaveTrue": sync.get("save") is True,
+            "expectedProjectFilesChanged": set(EXPECTED_CHANGED)
+            <= set(result["stages"]["fileChanges"]),
+            # no silent pad dedupe: every physical pad the editor reports is indexed
+            "padIndexComplete": len(s0["pcbState"]["pads"]) == j["padCount"]["before"]
+            and len(s2["pcbState"]["pads"]) == j["padCount"]["after"],
+            "rollbackClean": not any(fd.values()),
+            "originalPristine": not any(od2.values()),
+        }
+        result["stages"]["criteria"] = criteria
+        run.log("\n[9] acceptance criteria")
+        for name, passed in criteria.items():
+            run.log(f"  {'PASS' if passed else 'FAIL'}  {name}")
+
+        ok = all(criteria.values())
         return finish(run, result, ok)
 
     except Exception as exc:  # noqa: BLE001 - the spike must survive anything
         run.log(f"\n!! aborted: {exc}")
         result["error"] = f"{type(exc).__name__}: {exc}"
+        injected = isinstance(exc, InjectedFailure)
+        result["injectedFailureRaised"] = injected
         # best-effort atomic recovery: close, restore, verify
         try:
             if session:
-                close_session(run, session, "abort")
-            if (run.dir / "stash").exists():
+                sessions.append({"tag": "abort", "opened": session,
+                                 **close_session(run, session, "abort", strict=False)})
+                session = None          # the finally block must not close it twice
+            if not COPY.is_dir():
+                run.log("[recovery] no working copy to restore (it was never created)")
+            elif (run.dir / "stash").exists():
                 run.log("[recovery] restoring the working copy from the stash")
-                restore_files(run)
+                restore = restore_files(run)
                 rb = tree_hashes(COPY)
                 rbd = diff_hashes(rb, baseline)
-                result["stages"]["recoveryRollback"] = {"diff": rbd, "ok": not any(rbd.values())}
+                result["stages"]["recoveryRollback"] = {
+                    "diff": rbd, "ok": not any(rbd.values()),
+                    "removedExtraFiles": restore["removedExtraFiles"]}
                 run.log(f"[recovery] hash diff vs baseline: "
                         f"{'CLEAN' if not any(rbd.values()) else json.dumps(rbd)}")
                 # prove the restored project really reads back as the baseline
                 s0 = holder.get("s0")
                 if s0 is not None:
                     run.log("[recovery] reopening the restored project to compare against the baseline")
-                    s3 = reopen_and_read(run, "after-injected-rollback")
+                    s3 = reopen_and_read(run, "after-injected-rollback", sink=sessions)
                     same_netlist = s3["sch"]["netlist"] == s0["sch"]["netlist"]
                     same_pads = pad_net_map(s3["pcbState"]["pads"]) == pad_net_map(s0["pcbState"]["pads"])
                     result["stages"]["recoveryRollback"].update({
                         "netlistIdentical": same_netlist, "padsIdentical": same_pads,
+                        "netlistSha256": hashlib.sha256(s3["sch"]["netlist"].encode()).hexdigest(),
+                        "baselineNetlistSha256": hashlib.sha256(s0["sch"]["netlist"].encode()).hexdigest(),
                         "erc": s3["sch"]["erc"],
                         "drc": s3["pcbState"]["drc"]["totalCount"],
                         "ratlines": s3["pcbState"].get("ratlineTotal"),
@@ -1074,11 +1334,18 @@ def main():
                     run.log(f"[recovery] netlist identical to baseline: {same_netlist}; "
                             f"pads identical: {same_pads}")
                     restore_files(run)
+                    rfinal = diff_hashes(tree_hashes(COPY), baseline)
+                    result["stages"]["recoveryRollback"]["finalDiff"] = rfinal
+                    result["stages"]["recoveryRollback"]["ok"] = (
+                        not any(rfinal.values()) and bool(
+                            result["stages"]["recoveryRollback"].get("ok")))
+                    run.log(f"[recovery] after the reopen, hash diff vs baseline again: "
+                            f"{'CLEAN' if not any(rfinal.values()) else json.dumps(rfinal)}")
             ol = tree_hashes(ORIGINAL)
             odl = diff_hashes(ol, baseline)
             result["stages"]["originalUntouchedFinal"] = {**odl, "ok": not any(odl.values())}
             rbr = result["stages"].get("recoveryRollback") or {}
-            if args.inject_failure and rbr.get("ok") and rbr.get("netlistIdentical") \
+            if injected and rbr.get("ok") and rbr.get("netlistIdentical") \
                     and rbr.get("padsIdentical") and not any(odl.values()):
                 # the failure was requested: the delivered fact is that the rollback held
                 ok = True
@@ -1092,18 +1359,28 @@ def main():
     finally:
         if session and not args.keep_session:
             try:
-                close_session(run, session, "finally")
+                close_session(run, session, "finally", strict=False)
             except Exception as exc:  # noqa: BLE001 - never mask the real failure
                 run.log(f"[finally] session close failed (ignored): {exc}")
         run.close()
 
 
 def finish(run, result, ok):
+    # newline="\n" keeps the artefact bytes platform-independent: the fixtures are
+    # read as evidence on Linux and Windows alike, and CRLF would make them differ.
     (run.dir / "SUMMARY.json").write_text(
-        redact(json.dumps(result, ensure_ascii=False, indent=1)), encoding="utf-8")
-    (run.dir / "SUMMARY.md").write_text(redact(render_md(result, ok)), encoding="utf-8")
+        redact(json.dumps(result, ensure_ascii=False, indent=1)), encoding="utf-8", newline="\n")
+    (run.dir / "SUMMARY.md").write_text(
+        redact(render_md(result, ok)), encoding="utf-8", newline="\n")
     run.log(f"\n{'=' * 70}\n{'PASS' if ok else 'FAIL'} - summary: {run.dir / 'SUMMARY.md'}")
     return 0 if ok else 1
+
+
+def nets_txt(value):
+    """Render a pad's net list for the summary ('' means the pin is detached)."""
+    if isinstance(value, list):
+        return ", ".join(v if v else "(empty)" for v in value) or "(empty)"
+    return "(empty)" if not value else str(value)
 
 
 def render_md(result, ok):
@@ -1126,18 +1403,34 @@ def render_md(result, ok):
         "",
     ]
     if j:
+        crit = st.get("criteria") or {}
+        if crit:
+            L += ["## Acceptance criteria (this is what `ok` means)", "",
+                  "| criterion | result |", "|---|---|"]
+            for name, passed in crit.items():
+                L.append(f"| `{name}` | **{'PASS' if passed else 'FAIL'}** |")
+            L.append("")
         L += ["## The four PCB judgments", "",
               "| question | result | evidence |", "|---|---|---|",
               (f"| old pin `{j['oldPin']['key']}` left {p['signal']}? | "
               f"{'YES' if j['oldPin']['detached'] else 'NO'} | "
-              f"pad net `{j['oldPin']['netBefore']}` -> `{j['oldPin']['netAfter']}` |"),
+              f"pad net `{nets_txt(j['oldPin']['netBefore'])}` -> "
+              f"`{nets_txt(j['oldPin']['netAfter'])}` |"),
               (f"| new pin `{j['newPin']['key']}` joined {p['signal']}? | "
               f"{'YES' if j['newPin']['joined'] else 'NO'} | "
-              f"pad net `{j['newPin']['netBefore']}` -> `{j['newPin']['netAfter']}` |"),
+              f"pad net `{nets_txt(j['newPin']['netBefore'])}` -> "
+              f"`{nets_txt(j['newPin']['netAfter'])}` |"),
               (f"| unrelated pads untouched? | "
               f"{'YES' if j['unrelatedPadsUnchanged'] else 'NO'} | "
-              f"changed pads (excluding the two re-pinned ones): "
+              f"{j['padCount']['before']} physical pads indexed "
+              f"({j['distinctPadNames']['before']} pad names); changed pads "
+              f"(excluding the two re-pinned ones): "
               f"{j['unrelatedPadsChanged'] or 'none'} |"),
+              (f"| unrelated tracks untouched? | "
+              f"{'YES' if j['unrelatedLinesUnchanged'] else 'NO'} | "
+              f"{j['lineCount']['before']} -> {j['lineCount']['after']} PCB tracks "
+              f"compared by net/layer/endpoints; differences: "
+              f"{j['linesChangedSample'] or 'none'} |"),
               (f"| expected ratline marked unrouted? | "
               f"{'YES' if j['ratlineAsExpected'] else 'NO'} | "
               f"{len(j['signalRatlinesAfter'])} ratline(s) on net {p['signal']}: "
@@ -1146,10 +1439,31 @@ def render_md(result, ok):
               (f"- DRC violations {j['drcBefore']} -> {j['drcAfter']}; "
               f"PCB nets {len(j['netsBefore'])} -> {len(j['netsAfter'])}"),
               (f"- donor survivor `{j['donorSurvivor']['key']}`: "
-              f"{j['donorSurvivor']['netBefore']} -> {j['donorSurvivor']['netAfter']}"),
+              f"{nets_txt(j['donorSurvivor']['netBefore'])} -> "
+              f"{nets_txt(j['donorSurvivor']['netAfter'])}"),
               (f"- signal other end `{j['otherEndOfSignal']['key']}`: "
-              f"{j['otherEndOfSignal']['netBefore']} -> {j['otherEndOfSignal']['netAfter']}"),
+              f"{nets_txt(j['otherEndOfSignal']['netBefore'])} -> "
+              f"{nets_txt(j['otherEndOfSignal']['netAfter'])}"),
               ""]
+        att = j.get("drcAttribution") or []
+        if att:
+            L += ["### DRC attribution after the re-pin (primitive ids resolved)", "",
+                  "| rule | type | object 1 | object 2 | position |", "|---|---|---|---|---|"]
+
+            def obj_txt(o):
+                if not o:
+                    return "—"
+                if o.get("kind") == "pad":
+                    return (f"pad `{o.get('pin')}` net `{nets_txt(o.get('net'))}` "
+                            f"(before `{nets_txt(o.get('netBefore'))}`)")
+                if o.get("kind") == "track":
+                    return f"track net `{nets_txt(o.get('net'))}`"
+                return f"{o.get('kind')} `{o.get('id')}`"
+
+            for v in att:
+                L.append(f"| `{v.get('rule')}` | `{v.get('type')}` | {obj_txt(v.get('obj1'))} | "
+                         f"{obj_txt(v.get('obj2'))} | {json.dumps(v.get('position'))} |")
+            L.append("")
     hb, ha = st.get("hashesBefore") or {}, st.get("hashesAfter") or {}
     if hb and ha:
         L += ["## File hashes (before / after / rollback)", "",
@@ -1179,6 +1493,19 @@ def render_md(result, ok):
               f"**{rv.get('netlistIdentical')}**, PCB pad nets identical = "
               f"**{rv.get('padsIdentical')}** "
               f"(netlist sha256 `{(rv.get('netlistSha256') or '')[:16]}`)"), ""]
+    ss = st.get("sessions") or []
+    if ss:
+        # A close is only claimed after `session list` stops reporting the id alive
+        # (the session may stay listed with status `closed`). This table is the
+        # audit trail for that claim, not prose.
+        L += ["## Headless sessions (closed and verified with `session list`)", "",
+              "| phase | sessionId | close status | `session list` verified | via abort |",
+              "|---|---|---|---|---|"]
+        for s in ss:
+            L.append(f"| `{s.get('tag')}` | `{s.get('sessionId')}` | "
+                     f"`{s.get('closeStatus')}` | **{s.get('verified')}** | "
+                     f"{s.get('viaAbort')} |")
+        L.append("")
     rr = st.get("recoveryRollback") or {}
     if rr:
         L += ["## Atomic rollback after the injected failure", "",
@@ -1216,8 +1543,13 @@ def render_md(result, ok):
     if erca:
         L += ["### ERC after the re-pin (schematic warnings)", ""]
         for e in erca:
-            names = ", ".join("`%s`" % (pr.get("name") or pr.get("primitiveId")) for pr in (e.get("primitives") or []))
-            L.append(f"- `{e.get('type')}` / `{e.get('rule')}`: {names}")
+            parts = []
+            for pr in e.get("primitives") or []:
+                name = pr.get("name") or pr.get("primitiveId")
+                parts.append(f"`{name}`")
+                if pr.get("designator") and str(pr.get("designator")) not in str(name):
+                    parts[-1] = f"`{pr['designator']}` ({parts[-1]})"
+            L.append(f"- `{e.get('type')}` / `{e.get('rule')}`: {', '.join(parts) or '—'}")
         L.append("")
     return "\n".join(L)
 

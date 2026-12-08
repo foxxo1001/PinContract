@@ -60,6 +60,68 @@ steps.before = {
   label: { id: A.labelId, value: l0.getState_Value(), x: l0.getState_X(), y: l0.getState_Y(), parent: l0.getState_ParentPrimitiveId() }
 };
 
+// --- 0. pitfall-3 guard: never re-pin onto a NO_CONNECT pin ------------------
+// The EDA refuses to aggregate a net that touches a NO_CONNECT pin and only
+// says so in the middle of the write (NO_CONNECT_BLOCKED). Check up-front and
+// report the reason explicitly instead of failing halfway through the edit.
+//
+// Which API can answer this (measured): `eda.sch_PrimitivePin.getAllPrimitiveId()`
+// returns [] on a schematic *page* — that class only covers symbol-editor pins.
+// The pins of a placed part are `ISCH_PrimitiveComponentPin` objects and are only
+// reachable through `sch_PrimitiveComponent.getAllPinsByPrimitiveId()`, so the
+// guard resolves the pin that way and throws if it cannot.
+async function noConnectState() {
+  const g = { requested: A.targetComponentId != null && A.targetPinNumber != null,
+              found: false, noConnected: null };
+  if (!g.requested) return g;
+  let pins;
+  try {
+    pins = (await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(A.targetComponentId)) || [];
+  } catch (e) {
+    g.error = "getAllPinsByPrimitiveId failed: " + (e && e.message || e);
+    return g;
+  }
+  g.pinCount = pins.length;
+  const want = String(A.targetPinNumber);
+  const candidates = [];
+  for (const p of pins) {
+    const num = String(typeof p.getState_PinNumber === "function" ? p.getState_PinNumber() : "");
+    if (num !== want) continue;
+    candidates.push({
+      id: typeof p.getState_PrimitiveId === "function" ? p.getState_PrimitiveId() : null,
+      x: typeof p.getState_X === "function" ? p.getState_X() : null,
+      y: typeof p.getState_Y === "function" ? p.getState_Y() : null, p
+    });
+  }
+  g.candidates = candidates.length;
+  if (!candidates.length) return g;
+  let pick = candidates[0];
+  if (candidates.length > 1 && A.targetPinX != null && A.targetPinY != null) {
+    pick = candidates.reduce((best, c) => {
+      const d = Math.abs(c.x - A.targetPinX) + Math.abs(c.y - A.targetPinY);
+      const bd = Math.abs(best.x - A.targetPinX) + Math.abs(best.y - A.targetPinY);
+      return d < bd ? c : best;
+    });
+  }
+  g.found = true;
+  g.pinPrimitiveId = pick.id;
+  g.x = pick.x; g.y = pick.y;
+  g.noConnected = typeof pick.p.getState_NoConnected === "function"
+    ? pick.p.getState_NoConnected() : null;
+  return g;
+}
+steps.noConnectPrecheck = await noConnectState();
+if (steps.noConnectPrecheck.requested && !steps.noConnectPrecheck.found) {
+  throw new Error("NO_CONNECT_PRECHECK_FAILED: could not resolve target pin " +
+    A.targetPinNumber + " on component " + A.targetComponentId + " — " +
+    JSON.stringify(steps.noConnectPrecheck));
+}
+if (steps.noConnectPrecheck.noConnected === true) {
+  throw new Error("NO_CONNECT_BLOCKED: target pin " + A.targetPinNumber +
+    " is marked No-Connect; the EDA cannot aggregate a net on it — clear the flag" +
+    " (or pick another pin) before re-pinning");
+}
+
 // --- 1. detach the new pin from its current net ------------------------------
 steps.removePinWires = await eda.sch_SourcePrimitiveWire.removePinWires({
   ...P, primitiveId: A.targetComponentId, pinId: A.targetPinId
@@ -108,5 +170,9 @@ steps.after = {
 };
 steps.erc = await eda.sch_Drc.check(true, false, true);
 steps.netlist = await eda.sch_Netlist.getNetlist(ESYS_NetlistType.PROTEL2);
-try { steps.schSave = await eda.sch_Document.save(); } catch (e) { steps.schSave = "ERR " + e.message; }
+steps.schSave = await eda.sch_Document.save();
+if (steps.schSave !== true) {
+  throw new Error("sch_Document.save returned " + steps.schSave +
+                  " — the schematic write was not persisted");
+}
 return steps;

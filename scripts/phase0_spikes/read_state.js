@@ -62,8 +62,31 @@ const netlist = await eda.sch_Netlist.getNetlist(ESYS_NetlistType.PROTEL2);
 await eda.dmt_EditorControl.activateDocument(pcbTab);
 await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 120000);
 const ratlineStarted = await eda.pcb_Document.startCalculatingRatline();
-const ratlineStatus = await eda.pcb_Document.getCalculatingRatlineStatus();
-const ratlinePage = await eda.pcb_Document.getRatlines({ limit: 1000 });
+
+// Ratline computation is asynchronous: polling right after the trigger returns
+// status "active" and a possibly short list. Wait for it to settle (bounded),
+// then page through the cursor so a larger board is never silently truncated.
+async function collectRatlines() {
+  const deadline = Date.now() + 20000;
+  // the status may come back as a string or as {status: "..."} — accept both
+  const norm = v => String(v && typeof v === "object" ? v.status : v).toLowerCase();
+  let status = await eda.pcb_Document.getCalculatingRatlineStatus();
+  while (norm(status) === "active" && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 250));
+    status = await eda.pcb_Document.getCalculatingRatlineStatus();
+  }
+  const items = [];
+  let cursor, total = 0, pages = 0;
+  do {
+    const page = await eda.pcb_Document.getRatlines({ limit: 1000, cursor });
+    items.push(...(page.items || []));
+    total = page.total;
+    cursor = page.cursor;
+    pages += 1;
+  } while (cursor && pages < 50);
+  return { status, items, total, pages };
+}
+const ratlines = await collectRatlines();
 
 const comps = await eda.pcb_PrimitiveComponent.getAll();
 const pads = [];
@@ -71,9 +94,14 @@ for (const c of comps) {
   const designator = c.getState_Designator();
   const pins = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(c.getState_PrimitiveId());
   for (const p of pins) {
+    // Primitive id lets DRC violations be resolved back to a physical pad; a
+    // multi-pad footprint (e.g. SW1-4 has four pads) must stay 4 entries, so the
+    // pad key alone is not a unique index.
+    const primitiveId = (typeof p.getState_PrimitiveId === "function")
+      ? p.getState_PrimitiveId() : null;
     pads.push({
       key: designator + "-" + p.getState_PadNumber(),
-      designator, pad: p.getState_PadNumber(),
+      designator, pad: p.getState_PadNumber(), primitiveId,
       net: p.getState_Net() || "",
       x: p.getState_X(), y: p.getState_Y()
     });
@@ -82,6 +110,7 @@ for (const c of comps) {
 const nets = await eda.pcb_Net.getAllNetsName();
 const drc = await eda.pcb_Drc.checkDetailed({ includeGroups: true });
 const lines = (await eda.pcb_PrimitiveLine.getAll()).map(l => ({
+  primitiveId: (typeof l.getState_PrimitiveId === "function") ? l.getState_PrimitiveId() : null,
   net: l.getState_Net() || "", layer: l.getState_Layer(),
   x1: l.getState_StartX(), y1: l.getState_StartY(),
   x2: l.getState_EndX(), y2: l.getState_EndY()
@@ -94,9 +123,10 @@ return {
   tabIds: { sch: schTab, pcb: pcbTab },
   sch: { consistent, erc, netlist, wires: wireInfo, netLabels },
   pcbState: {
-    ratlineStarted, ratlineStatus,
-    ratlines: ratlinePage.items || [],
-    ratlineTotal: ratlinePage.total,
+    ratlineStarted, ratlineStatus: ratlines.status,
+    ratlines: ratlines.items,
+    ratlineTotal: ratlines.total,
+    ratlinePages: ratlines.pages,
     pads, nets, lines,
     drc: {
       totalCount: drc.totalCount,
