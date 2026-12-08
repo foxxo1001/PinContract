@@ -1,0 +1,9 @@
+# SHA-256 清单必须保持 LF：CRLF 会让 `sha256sum -c` 把 \r 当成路径的一部分。
+*.sha256 text eol=lf
+
+# T0.4 文件级导出证据是「逐字节」证据：三个 .enet 原件的 SHA-256 写在
+# tests/fixtures/phase0/README.md 与 SUMMARY 里，而 Protel2 网表本身用 CRLF、
+# 嘉立创格式用 LF，任何换行归一化都会让哈希跨平台不再相等。故只对 *.enet 按原样存
+# （同目录的 SUMMARY.md / SUMMARY.json / calls.jsonl / native-checks.json 仍是普通文本，
+# 不入本规则）。
+tests/fixtures/phase0/repin-full/netlist-export/*.enet -text

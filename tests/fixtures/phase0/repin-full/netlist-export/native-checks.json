@@ -1,0 +1,49 @@
+{
+ "edaVersion": "4.1.126.e878aa07",
+ "projectId": "ebca38d7e727928cb8511d29d14292e9b79c339589dc4c2a778e70e5eebb29fa",
+ "sources": [
+  "sch_Drc.check(true, false, true)",
+  "pcb_Drc.getDrcResult()",
+  "pcb_Drc.checkDetailed({includeGroups: true})"
+ ],
+ "schematicERC": [
+  {
+   "type": "warn",
+   "rule": "ATTRMATCHCODE",
+   "primitives": [
+    {
+     "primitiveId": "600accf7cabd564f",
+     "sheet": "8f389c5aa0dbdf8f",
+     "name": "Q1($1I8)"
+    }
+   ]
+  }
+ ],
+ "pcbDrcResult": {
+  "state": "passed",
+  "totalCount": 0,
+  "failedItems": 0,
+  "violations": [],
+  "checkedAt": 1796719939922
+ },
+ "pcbDrcDetailed": {
+  "state": "passed",
+  "totalCount": 0,
+  "failedItems": 0,
+  "violations": []
+ },
+ "netlistFiles": {
+  "sch-JLCEDA.enet": {
+   "sha256": "759458f642657abe7b66cbd1a24d44be82cf8b88fabe073d28fe4a5fa3d65dec",
+   "bytes": 107502
+  },
+  "sch-PROTEL2.enet": {
+   "sha256": "b9d5fb2ec6c2e284718a06b639f54f2e2b6584e8f67fe671d85ea32eb3b1f127",
+   "bytes": 41976
+  },
+  "pcb-JLCEDA.enet": {
+   "sha256": "ea4947f8df62de79d78286532b301ba36f09fb3aa92f0232a347265d36288a20",
+   "bytes": 77572
+  }
+ }
+}
