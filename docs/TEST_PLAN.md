@@ -19,14 +19,24 @@
 
 ### 1.1 Phase 0 实测口径（D2b ④⑤ 的可判定化）
 
-D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换脚已生效、尚未重新布线」这一中间态下必须有可复现的判定口径，否则会把换脚必然产生的 DRC 增量误判为失败。以下口径来自 2026-12-07 在 555 只读参考样板副本上的 Phase 0 实测（[PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md)、[tests/fixtures/phase0/](../tests/fixtures/phase0/)）：
+D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换脚已生效、尚未重新布线」这一中间态下必须有可复现的判定口径，否则会把换脚必然产生的 DRC 增量误判为失败。以下口径来自 2026-12-07 在 555 只读参考样板副本上的 Phase 0 实测（2026-12-08 按审查意见整改并全量重跑，夹具为新一轮证据）（[PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md)、[tests/fixtures/phase0/](../tests/fixtures/phase0/)）：
 
-1. **④「非预期」的判据**：重开后新增的**每一条** DRC 违规都必须能归入下面两类之一，无法归入即计为**非预期**、D2b 判失败：
-   - **旧脚残线类**：原网络走线仍连着旧脚铜皮 —— 表现为 `Common / No Connection`（旧走线悬空端）或 `Safe Spacing`（旧走线与新入网焊盘间距冲突）；
-   - **新脚未布线类**：新脚焊盘已入网但无铜皮 —— 表现为 `Common / No Connection` 且对象是该新脚焊盘。
+1. **④「非预期」的判据**：重开后新增的**每一条** DRC 违规都必须能归入下面三类之一，无法归入即计为**非预期**、D2b 判失败（验证器应先用 `primitiveId` 把 `obj1` / `obj2` 解回「走线 / 焊盘 + 网络名」，再按对象配对分类，不要只凭规则名猜）：
+   - **旧脚残线类 · 悬空端**：原网络走线仍在、末端悬空 —— 表现为 `Common / No Connection`，对象是**原网络走线**；
+   - **旧脚残线类 · 与旧脚焊盘间距**：原网络走线与**已脱网的旧脚焊盘**（重开后该焊盘网络为空）间距冲突 ——
+     表现为 `Safe Spacing`，`obj1` = 原网络走线、`obj2` = 旧脚焊盘。本次第 1 条即此类型：走线 `d8a725ac66abdc54`（`CHG_LED_A`）vs 焊盘 `5aa164f67bec9af6e7`（`R4-2`，重开后网络为空）；
+   - **新脚未布线类**：新脚焊盘已入网但无铜皮 —— 表现为 `Common / No Connection`（对象是新脚焊盘），或
+     `Safe Spacing`（**被借网络 `PROG` 的残线** vs **新入网焊盘 `U1-5`**；本次第 2、3 条即此类型：走线
+     `0268bc597f21852c` / `12e4acb73f2bad67` vs 焊盘 `96a26fc27b9952abe8`）。
 
-   换脚前后的 DRC 总数与**逐条明细**都必须留档；只报「总数从 0 变 N」不算通过。参考量级：一次单信号换脚（`CHG_LED_A` 由 `R4-2` 换到 `U1-5`）新增 **5 条**（3 条 `Safe Spacing` + 2 条 `No Connection`），逐条归因成立。
-2. **⑤ 的判定方式**：以 PCB 飞线查询为准（`pcb_Document.getRatlines({ limit ≤ 1000 })`），断言该网络
+   > 注意两个陷阱：① 旧脚焊盘与新脚焊盘可能相距很远（本例 `R4-2` 与 `U1-5` 相距约 253 单位），
+   > 所以「旧网络走线 vs 新入网焊盘」与「被借网络残线 vs 新入网焊盘」是**不同**的两种冲突，不可混写；
+   > ② 同一封装的多物理焊盘（如 `SW1-4` 的 4 个焊盘）不能用 `designator-padNumber` 做唯一键，否则会漏数。
+
+   换脚前后的 DRC 总数与**逐条明细**都必须留档（`SUMMARY.json` 的 `stages.reopened.drcViolations` 与
+   `stages.judgment.drcAttribution`）；只报「总数从 0 变 N」不算通过。参考量级：一次单信号换脚（`CHG_LED_A` 由 `R4-2` 换到 `U1-5`）新增 **5 条**（1 条 `Safe Spacing` 为旧脚残线 vs 旧脚焊盘 + 2 条 `Safe Spacing` 为被借网络残线 vs 新脚焊盘 + 2 条 `No Connection`），逐条归因成立。
+2. **⑤ 的判定方式**：以 PCB 飞线查询为准（`pcb_Document.getRatlines({ limit ≤ 1000 })`，飞线计算是异步的：
+   触发后要轮询 `getCalculatingRatlineStatus()` 直到不再为 `active`，并按 `cursor` 翻页到结束，否则复杂板可能被截断），断言该网络
    - 飞线条数 **≥ 1**（本次实测恰为 1 条，长 253.21 单位）；
    - 飞线端点分别落在**新脚焊盘**与**该网络既有铜皮**上；
    - 字段路径：`items[].net` / `items[].start{x,y}` / `items[].end{x,y}` / `items[].length` / `items[].startId` / `items[].endId`。

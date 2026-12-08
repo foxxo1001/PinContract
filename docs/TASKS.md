@@ -61,12 +61,12 @@
   - 依赖：T0.5
   - 产出：Phase 0 Spike 验收报告（含真实 ESP32-S3 样板前后 `.enet` Diff、走线对比、重开 ERC/PCB JSON 与 ESP-IDF 固件编译校验记录）
   - 验收证据：自动化比对证明**旧脚脱网、新脚入网、其余端点与无关走线不变**；重开后预期飞线正确标记为「待布线（Expected Unrouted）」；旧脚残线真实 DRC 行为已记录并沉淀为校验规则；同步更新后固件编译验证通过。
-  - 进展（2026-12-07，已在 555 只读参考样板副本上先行打通 EDA 侧全链路；本项**仍未勾选**）：
-    - 闭环已跑通：改网络标号 → `pcb_Document.importChanges(undefined, true)` + `pcb_Document.save()` 非交互全量更新 PCB → `session close --destroy true` 后重开读回校验。
+  - 进展（2026-12-07 首次实测；2026-12-08 按审查意见整改后全量重跑，夹具为新一轮证据；本项**仍未勾选**）：
+    - 闭环已跑通：改网络标号 → `pcb_Document.importChanges(undefined, true)` + `pcb_Document.save()` 非交互全量更新 PCB → `session close --destroy true` + `session list` 复核会话已不再是 alive 后重开读回校验。
     - 换脚事实：`CHG_LED_A` 由 `R4-2`（旧脚）换到 `U1-5`（新脚），被借网络 `PROG` 的幸存脚 `R3-1` 保持不变。
-    - 四项自动化比对全过：旧脚脱网（焊盘网络 `CHG_LED_A` → 空）、新脚入网（`PROG` → `CHG_LED_A`）、其余 102 个焊盘中**除目标两脚外零变化**、`CHG_LED_A` 新增 **1 条** 253.21 单位待布线飞线。
-    - 重开后 DRC 0→5、ERC 1→3，已逐条归因（旧脚残线 + 新脚未布线），明细与「原理图写完后注入失败 → 100% 原子回滚」证据见 [docs/PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md) 与 [tests/fixtures/phase0/](../tests/fixtures/phase0/)。
-  - **未完成（故不勾选）**：本项要求跑在**真实 ESP32-S3 单页样板**上，并含前后 `.enet` Diff、走线对比与 **ESP-IDF 固件编译校验**；555 样板的不是 ESP32-S3 样板、也没有固件可编译。待 T0.5 的样板与固件就位后用同一脚本复跑即可（已用 `--sample-dir` 参数化，换样本无需改代码）。
+    - 自动化比对全过（`--mode full` 的 12 条判据逐条 PASS）：旧脚脱网（焊盘网络 `CHG_LED_A` → 空）、新脚入网（`PROG` → `CHG_LED_A`）、其余 **102 个物理焊盘**中除目标两脚外零变化、**457 条走线零变化**、`CHG_LED_A` 新增 **1 条** 253.21 单位待布线飞线、`importChanges`/`save` 均为 `true`、三个目标工程文件确实改写。
+    - 重开后 DRC 0→5、ERC 1→3，已按 primitiveId 逐条归因（原网络残线 vs 已脱网旧脚焊盘；被借网络残线 vs 新入网焊盘；新脚未布线），明细与「原理图写完后注入失败 → 100% 原子回滚」证据见 [docs/PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md) 与 [tests/fixtures/phase0/](../tests/fixtures/phase0/)。
+  - **未完成（故不勾选）**：本项要求跑在**真实 ESP32-S3 单页样板**上，并含前后 `.enet` Diff、走线对比与 **ESP-IDF 固件编译校验**；555 样板的不是 ESP32-S3 样板、也没有固件可编译。待 T0.5 的样板与固件就位后用同一脚本复跑：`--sample-dir` 只解耦了「555 样本放在哪」，**换样板仍需改代码**——入口文件 `LiIon-555-Breathing-Light.eprj3`、`REPO_FILES`、`tests/fixtures/phase0/555-baseline.sha256`、`ENET_REFERENCE` 与 `PLAN` 里的信号/引脚/导线几何都是 555 的值，需一并替换或先抽成独立配置。
 
 ---
 
