@@ -1,8 +1,8 @@
 # Phase 0 T0.4 file-level export — PASS
 
 - what: 在只读参考样本的临时副本上，headless 导出 `.enet` 网表文件与原生检查 JSON
-- run dir: `<repo>\tmp\runs\20261207T071154Z-repin-export-netlist`
-- export dir: `<repo>\tmp\runs\20261207T071154Z-repin-export-netlist\exports`
+- run dir: `<repo>\tmp\runs\20261208T085202Z-repin-export-netlist`
+- export dir: `<repo>\tmp\runs\20261208T085202Z-repin-export-netlist\exports`
 - fixture out: `<repo>\tests\fixtures\phase0\repin-full\netlist-export`
 - lceda-pro: `4.1.126.e878aa07` (connected=True, versionMatch=True)
 
@@ -24,11 +24,11 @@
 
 ## Negative control（证明写入 API 不是静默 no-op）
 
-- 写入不存在的目录 `<repo>/tmp/runs/20261207T071154Z-repin-export-netlist/exports/does-not-exist/` → `saveFileToFileSystem` 返回 `False` / 抛错 `None`，`existsPathInFileSystem` 返回 `False` → **True**
+- 写入不存在的目录 `<repo>/tmp/runs/20261208T085202Z-repin-export-netlist/exports/does-not-exist/` → `saveFileToFileSystem` 返回 `False` / 抛错 `None`，`existsPathInFileSystem` 返回 `False` → **True**
 
 ## 原生检查 JSON
 
-- `native-checks.json` sha256 `8b995d1724da2515`；ERC 条数 1，DRC `passed` （0 条）
+- `native-checks.json` sha256 `a72fb79bcee9bee3`；ERC 条数 1，DRC `passed` （0 条）
 
 - `warn` / `ATTRMATCHCODE`: `Q1($1I8)`
 

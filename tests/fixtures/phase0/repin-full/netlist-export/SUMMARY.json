@@ -59,10 +59,20 @@
    "net": "PROG"
   }
  },
- "runDir": "<repo>\\tmp\\runs\\20261207T071154Z-repin-export-netlist",
+ "runDir": "<repo>\\tmp\\runs\\20261208T085202Z-repin-export-netlist",
  "mode": "export-netlist",
  "injectFailure": false,
  "stages": {
+  "sessions": [
+   {
+    "tag": "export",
+    "opened": "96f65429-98c1-45ca-a56f-dc539a13e0d5",
+    "sessionId": "96f65429-98c1-45ca-a56f-dc539a13e0d5",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   }
+  ],
   "doctor": {
    "endpoint": "JLCEDAPro6364a4ad",
    "connected": true,
@@ -76,6 +86,21 @@
    "added": [],
    "ok": true
   },
+  "workingCopy": {
+   "copyDir": "<repo>/tmp/555-spike/LiIon-555-Breathing-Light",
+   "existedBefore": true,
+   "before": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   },
+   "rebuilt": false,
+   "after": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   }
+  },
   "stash": {
    "LiIon-555-Breathing-Light.eprj3": "fc28328c671eb5b669ddd10f7731301ff0d66022f0f9fda5938b15fdb905cf56",
    "pcb/PCB2.epcb2": "79078318e4892a6b90881b78896f1f6ffda4b6ca3c698fe820c65c869873362a",
@@ -83,7 +108,7 @@
    "sch/Schematic1/Schematic1.ecfg": "f7e9fe90f9ca42e5fd5e59c8862479327788ca3df9d0144968c5b276b5f9cf32"
   },
   "netlistExport": {
-   "dir": "<repo>\\tmp\\runs\\20261207T071154Z-repin-export-netlist\\exports",
+   "dir": "<repo>\\tmp\\runs\\20261208T085202Z-repin-export-netlist\\exports",
    "exports": {
     "sch-JLCEDA.enet": {
      "apiName": "Schematic.enet",
@@ -212,8 +237,8 @@
     "schConsistent": {
      "ok": true,
      "timeout": false,
-     "startTime": 1796627524671,
-     "endTime": 1796627525210
+     "startTime": 1796719931382,
+     "endTime": 1796719931915
     },
     "protel2": {
      "inMemoryLength": 37338,
@@ -235,7 +260,7 @@
      }
     ],
     "negativeControl": {
-     "target": "<repo>/tmp/runs/20261207T071154Z-repin-export-netlist/exports/does-not-exist/",
+     "target": "<repo>/tmp/runs/20261208T085202Z-repin-export-netlist/exports/does-not-exist/",
      "wrote": false,
      "existsViaApi": false,
      "ok": true
@@ -245,7 +270,7 @@
      "totalCount": 0,
      "failedItems": 0,
      "violations": [],
-     "checkedAt": 1796627534786
+     "checkedAt": 1796719939922
     },
     "drcDetailed": {
      "state": "passed",
@@ -254,8 +279,9 @@
      "violations": []
     },
     "crossDocumentProbe": {
-     "fetchedWhilePcbActive": "recorded",
+     "requestedWhile": "pcb",
      "apiReturned": false,
+     "writerInput": "undefined",
      "threw": "Failed to execute 'readAsDataURL' on 'FileReader': parameter 1 is not of type 'Blob'.",
      "onDisk": false,
      "fileOnDisk": false,
@@ -271,14 +297,15 @@
     "ok": true
    },
    "negativeControl": {
-    "target": "<repo>/tmp/runs/20261207T071154Z-repin-export-netlist/exports/does-not-exist/",
+    "target": "<repo>/tmp/runs/20261208T085202Z-repin-export-netlist/exports/does-not-exist/",
     "wrote": false,
     "existsViaApi": false,
     "ok": true
    },
    "crossDocumentProbe": {
-    "fetchedWhilePcbActive": "recorded",
+    "requestedWhile": "pcb",
     "apiReturned": false,
+    "writerInput": "undefined",
     "threw": "Failed to execute 'readAsDataURL' on 'FileReader': parameter 1 is not of type 'Blob'.",
     "onDisk": false,
     "fileOnDisk": false,
@@ -286,7 +313,7 @@
    },
    "nativeChecks": {
     "file": "native-checks.json",
-    "sha256": "8b995d1724da25153c190608f54ee743b4d8198f3c687b06693b75090cea47de",
+    "sha256": "a72fb79bcee9bee36f872ad89a8d19ca97cf2d5f72661dce1a6e247b685827cc",
     "ercCount": 1,
     "drcState": "passed",
     "drcTotalCount": 0

@@ -59,15 +59,71 @@
    "net": "PROG"
   }
  },
- "runDir": "<repo>\\tmp\\runs\\20261207T063818Z-repin-full",
+ "runDir": "<repo>\\tmp\\runs\\20261208T084717Z-repin-full",
  "mode": "full",
  "injectFailure": false,
  "stages": {
+  "sessions": [
+   {
+    "tag": "baseline",
+    "opened": "90fe1a68-0aa4-451e-af1b-4dba1e243c9a",
+    "sessionId": "90fe1a68-0aa4-451e-af1b-4dba1e243c9a",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   },
+   {
+    "tag": "repin",
+    "opened": "991f46c4-090d-47c4-8fa0-b90cfb08eae6",
+    "sessionId": "991f46c4-090d-47c4-8fa0-b90cfb08eae6",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   },
+   {
+    "tag": "reopened",
+    "opened": "9b05c833-3ad9-4342-be6f-1ebfbadacf84",
+    "sessionId": "9b05c833-3ad9-4342-be6f-1ebfbadacf84",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   },
+   {
+    "tag": "after-rollback",
+    "opened": "0dfe693f-2fa6-4dc7-944e-f78a5a9fe4ed",
+    "sessionId": "0dfe693f-2fa6-4dc7-944e-f78a5a9fe4ed",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   }
+  ],
+  "doctor": {
+   "endpoint": "JLCEDAPro6364a4ad",
+   "connected": true,
+   "bridgeVersion": "4.1.126.e878aa07",
+   "versionMatch": true,
+   "resultChannel": null
+  },
   "originalUntouched": {
    "changed": [],
    "missing": [],
    "added": [],
    "ok": true
+  },
+  "workingCopy": {
+   "copyDir": "<repo>/tmp/555-spike/LiIon-555-Breathing-Light",
+   "existedBefore": true,
+   "before": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   },
+   "rebuilt": false,
+   "after": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   }
   },
   "stash": {
    "LiIon-555-Breathing-Light.eprj3": "fc28328c671eb5b669ddd10f7731301ff0d66022f0f9fda5938b15fdb905cf56",
@@ -213,6 +269,16 @@
      "parent": "bf54c339e5e1dfe5"
     }
    },
+   "noConnectPrecheck": {
+    "requested": true,
+    "found": true,
+    "noConnected": false,
+    "pinCount": 5,
+    "candidates": 1,
+    "pinPrimitiveId": "53a526696ba38a84-e21",
+    "x": 495,
+    "y": 875
+   },
    "removePinWires": {
     "ok": true,
     "value": {
@@ -223,7 +289,7 @@
    "afterRemovePinWires": {
     "ok": true,
     "value": {
-     "waitedMs": 608,
+     "waitedMs": 651,
      "pendingDocs": []
     }
    },
@@ -290,21 +356,21 @@
    "repairStubWire": {
     "ok": true,
     "value": {
-     "primitiveId": "c932e1271f289f10",
+     "primitiveId": "d8d44c1b1716eed4",
      "net": ""
     }
    },
    "repairLabel": {
     "ok": true,
     "value": {
-     "primitiveId": "f5f2eeef4f75baa5",
+     "primitiveId": "61909ff7c3b2f221",
      "net": "PROG"
     }
    },
    "finalSettle": {
     "ok": true,
     "value": {
-     "waitedMs": 587,
+     "waitedMs": 598,
      "pendingDocs": []
     }
    },
@@ -339,7 +405,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "c932e1271f289f10",
+       "primitiveId": "d8d44c1b1716eed4",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }
@@ -374,105 +440,108 @@
   },
   "pcbSync": {
    "padsBefore": {
-    "C1-2": "GND",
-    "C1-1": "VBUS",
-    "C2-2": "GND",
-    "C2-1": "VBAT",
-    "C3-2": "GND",
-    "C3-1": "V_LAMP",
-    "C4-2": "GND",
-    "C4-1": "V_LAMP",
-    "C5-2": "GND",
-    "C5-1": "RAMP",
-    "C6-2": "GND",
-    "C6-1": "CONTROL",
-    "C7-2": "GND",
-    "C7-1": "V_LAMP",
-    "C8-2": "GND",
-    "C8-1": "V_LAMP",
-    "C9-2": "FB",
-    "C9-1": "DRIVE",
-    "D1-1": "VSYS",
-    "D1-2": "VBUS",
-    "D2-2": "CHG_STAT",
-    "D2-1": "CHG_LED_A",
-    "D3-2": "LED_K",
-    "D3-1": "LED_A",
-    "J1-A5": "CC1",
-    "J1-B5": "CC2",
-    "J1-A9": "VBUS",
-    "J1-B9": "VBUS",
-    "J1-A12": "GND",
-    "J1-B12": "GND",
-    "J1-10": "GND",
-    "J1-7": "GND",
-    "J1-8": "GND",
-    "J1-9": "GND",
-    "J2-2": "GND",
-    "J2-1": "VBAT",
-    "Q1-2": "VSYS",
-    "Q1-3": "VBAT",
-    "Q1-1": "VBUS",
-    "Q2-1": "GATE",
-    "Q2-2": "SENSE",
-    "Q2-3": "LED_K",
-    "R1-2": "GND",
-    "R1-1": "CC1",
-    "R2-2": "GND",
-    "R2-1": "CC2",
-    "R3-2": "GND",
-    "R3-1": "PROG",
-    "R4-2": "CHG_LED_A",
-    "R4-1": "VBUS",
-    "R5-2": "GND",
-    "R5-1": "VBUS",
-    "R6-2": "DISCH",
-    "R6-1": "V_LAMP",
-    "R7-2": "RAMP",
-    "R7-1": "DISCH",
-    "R8-2": "DIM_REF",
-    "R8-1": "RAMP_BUF",
-    "R9-2": "GND",
-    "R9-1": "DIM_REF",
-    "R10-2": "FB",
-    "R10-1": "SENSE",
-    "R11-2": "FB",
-    "R11-1": "V_LAMP",
-    "R12-2": "GATE",
-    "R12-1": "DRIVE",
-    "R13-2": "GND",
-    "R13-1": "SENSE",
-    "R14-2": "LED_A",
-    "R14-1": "V_LAMP",
-    "R15-2": "GND",
-    "R15-1": "GATE",
-    "SW1-1": "",
-    "SW1-2": "VSYS",
-    "SW1-3": "V_LAMP",
-    "SW1-4": "GND",
-    "U1-1": "CHG_STAT",
-    "U1-2": "GND",
-    "U1-3": "VBAT",
-    "U1-4": "VBUS",
-    "U1-5": "PROG",
-    "U2-5": "CONTROL",
-    "U2-6": "RAMP",
-    "U2-7": "DISCH",
-    "U2-8": "V_LAMP",
-    "U2-4": "V_LAMP",
-    "U2-3": "",
-    "U2-2": "RAMP",
-    "U2-1": "GND",
-    "U3-5": "V_LAMP",
-    "U3-4": "RAMP_BUF",
-    "U3-3": "RAMP",
-    "U3-2": "GND",
-    "U3-1": "RAMP_BUF",
-    "U4-5": "V_LAMP",
-    "U4-4": "FB",
-    "U4-3": "DIM_REF",
-    "U4-2": "GND",
-    "U4-1": "DRIVE"
+    "C1-2@681.1,555.1": "GND",
+    "C1-1@681.1,476.4": "VBUS",
+    "C2-2@421,722.4": "GND",
+    "C2-1@295.6,722.4": "VBAT",
+    "C3-2@799.2,854.3": "GND",
+    "C3-1@799.2,799.2": "V_LAMP",
+    "C4-2@1055.1,858.3": "GND",
+    "C4-1@1055.1,803.1": "V_LAMP",
+    "C5-2@917,346.5": "GND",
+    "C5-1@791.6,346.5": "RAMP",
+    "C6-2@1086.6,535.4": "GND",
+    "C6-1@1031.5,535.4": "CONTROL",
+    "C7-2@1133.9,862.2": "GND",
+    "C7-1@1133.9,807.1": "V_LAMP",
+    "C8-2@1413.4,901.6": "GND",
+    "C8-1@1413.4,846.5": "V_LAMP",
+    "C9-2@1413.4,590.6": "FB",
+    "C9-1@1358.3,590.6": "DRIVE",
+    "D1-1@608.7,421.3": "VSYS",
+    "D1-2@698.4,421.3": "VBUS",
+    "D2-2@588.6,293.3": "CHG_STAT",
+    "D2-1@671.3,293.3": "CHG_LED_A",
+    "D3-2@1545.3,1063": "LED_K",
+    "D3-1@1604.3,1063": "LED_A",
+    "J1-A5@296.4,228.1": "CC1",
+    "J1-B5@335.7,228.1": "CC2",
+    "J1-A9@375.9,228.1": "VBUS",
+    "J1-B9@256.2,228.1": "VBUS",
+    "J1-A12@424.3,228.1": "GND",
+    "J1-B12@207.8,228.1": "GND",
+    "J1-10@144.9,216.7": "GND",
+    "J1-7@485,216.7": "GND",
+    "J1-8@485,67.1": "GND",
+    "J1-9@144.9,67.1": "GND",
+    "J2-2@255.9,1063": "GND",
+    "J2-1@334.6,1063": "VBAT",
+    "Q1-2@498,946.9": "VSYS",
+    "Q1-3@535.4,856.3": "VBAT",
+    "Q1-1@572.8,946.9": "VBUS",
+    "Q2-1@1598.4,777.6": "GATE",
+    "Q2-2@1598.4,852.4": "SENSE",
+    "Q2-3@1519.7,815": "LED_K",
+    "R1-2@250.1,374": "GND",
+    "R1-1@190.8,374": "CC1",
+    "R2-2@340.4,374": "GND",
+    "R2-1@399.7,374": "CC2",
+    "R3-2@659.6,633.9": "GND",
+    "R3-1@600.3,633.9": "PROG",
+    "R4-2@541.5,338.6": "CHG_LED_A",
+    "R4-1@482.2,338.6": "VBUS",
+    "R5-2@588.7,779.5": "GND",
+    "R5-1@529.4,779.5": "VBUS",
+    "R6-2@935.2,822.8": "DISCH",
+    "R6-1@875.9,822.8": "V_LAMP",
+    "R7-2@875.9,427.2": "RAMP",
+    "R7-1@935.2,427.2": "DISCH",
+    "R8-2@1269.8,818.9": "DIM_REF",
+    "R8-1@1210.5,818.9": "RAMP_BUF",
+    "R9-2@1247.9,521.7": "GND",
+    "R9-1@1307.2,521.7": "DIM_REF",
+    "R10-2@1510,527.6": "FB",
+    "R10-1@1450.7,527.6": "SENSE",
+    "R11-2@1368.2,440.9": "FB",
+    "R11-1@1308.9,440.9": "V_LAMP",
+    "R12-2@1521.8,921.3": "GATE",
+    "R12-1@1462.5,921.3": "DRIVE",
+    "R13-2@1641.7,817.1": "GND",
+    "R13-1@1641.7,757.7": "SENSE",
+    "R14-2@1486.4,1063": "LED_A",
+    "R14-1@1427,1063": "V_LAMP",
+    "R15-2@1565.1,689": "GND",
+    "R15-1@1505.8,689": "GATE",
+    "SW1-1@1641.7,395.7": "",
+    "SW1-2@1641.7,513.8": "VSYS",
+    "SW1-3@1641.7,572.8": "V_LAMP",
+    "SW1-4@1685,342.5": "GND",
+    "SW1-4@1775.6,342.5": "GND",
+    "SW1-4@1775.6,626": "GND",
+    "SW1-4@1685,626": "GND",
+    "U1-1@482.3,494": "CHG_STAT",
+    "U1-2@519.7,494": "GND",
+    "U1-3@557.1,494": "VBAT",
+    "U1-4@557.1,584.8": "VBUS",
+    "U1-5@482.3,584.8": "PROG",
+    "U2-5@980.5,732.3": "CONTROL",
+    "U2-6@930.5,732.3": "RAMP",
+    "U2-7@880.5,732.3": "DISCH",
+    "U2-8@830.5,732.3": "V_LAMP",
+    "U2-4@980.5,527.6": "V_LAMP",
+    "U2-3@930.5,527.6": "",
+    "U2-2@880.5,527.6": "RAMP",
+    "U2-1@830.5,527.6": "GND",
+    "U3-5@1106.3,663.4": "V_LAMP",
+    "U3-4@1106.3,738.2": "RAMP_BUF",
+    "U3-3@1208.7,738.2": "RAMP",
+    "U3-2@1208.7,700.8": "GND",
+    "U3-1@1208.7,663.4": "RAMP_BUF",
+    "U4-5@1346.5,667.3": "V_LAMP",
+    "U4-4@1346.5,742.1": "FB",
+    "U4-3@1448.8,742.1": "DIM_REF",
+    "U4-2@1448.8,704.7": "GND",
+    "U4-1@1448.8,667.3": "DRIVE"
    },
    "netsBefore": [
     "GND",
@@ -499,105 +568,108 @@
    ],
    "importChanges": true,
    "padsAfterImport": {
-    "C1-2": "GND",
-    "C1-1": "VBUS",
-    "C2-2": "GND",
-    "C2-1": "VBAT",
-    "C3-2": "GND",
-    "C3-1": "V_LAMP",
-    "C4-2": "GND",
-    "C4-1": "V_LAMP",
-    "C5-2": "GND",
-    "C5-1": "RAMP",
-    "C6-2": "GND",
-    "C6-1": "CONTROL",
-    "C7-2": "GND",
-    "C7-1": "V_LAMP",
-    "C8-2": "GND",
-    "C8-1": "V_LAMP",
-    "C9-2": "FB",
-    "C9-1": "DRIVE",
-    "D1-1": "VSYS",
-    "D1-2": "VBUS",
-    "D2-2": "CHG_STAT",
-    "D2-1": "CHG_LED_A",
-    "D3-2": "LED_K",
-    "D3-1": "LED_A",
-    "J1-A5": "CC1",
-    "J1-B5": "CC2",
-    "J1-A9": "VBUS",
-    "J1-B9": "VBUS",
-    "J1-A12": "GND",
-    "J1-B12": "GND",
-    "J1-10": "GND",
-    "J1-7": "GND",
-    "J1-8": "GND",
-    "J1-9": "GND",
-    "J2-2": "GND",
-    "J2-1": "VBAT",
-    "Q1-2": "VSYS",
-    "Q1-3": "VBAT",
-    "Q1-1": "VBUS",
-    "Q2-1": "GATE",
-    "Q2-2": "SENSE",
-    "Q2-3": "LED_K",
-    "R1-2": "GND",
-    "R1-1": "CC1",
-    "R2-2": "GND",
-    "R2-1": "CC2",
-    "R3-2": "GND",
-    "R3-1": "PROG",
-    "R4-2": "",
-    "R4-1": "VBUS",
-    "R5-2": "GND",
-    "R5-1": "VBUS",
-    "R6-2": "DISCH",
-    "R6-1": "V_LAMP",
-    "R7-2": "RAMP",
-    "R7-1": "DISCH",
-    "R8-2": "DIM_REF",
-    "R8-1": "RAMP_BUF",
-    "R9-2": "GND",
-    "R9-1": "DIM_REF",
-    "R10-2": "FB",
-    "R10-1": "SENSE",
-    "R11-2": "FB",
-    "R11-1": "V_LAMP",
-    "R12-2": "GATE",
-    "R12-1": "DRIVE",
-    "R13-2": "GND",
-    "R13-1": "SENSE",
-    "R14-2": "LED_A",
-    "R14-1": "V_LAMP",
-    "R15-2": "GND",
-    "R15-1": "GATE",
-    "SW1-1": "",
-    "SW1-2": "VSYS",
-    "SW1-3": "V_LAMP",
-    "SW1-4": "GND",
-    "U1-1": "CHG_STAT",
-    "U1-2": "GND",
-    "U1-3": "VBAT",
-    "U1-4": "VBUS",
-    "U1-5": "CHG_LED_A",
-    "U2-5": "CONTROL",
-    "U2-6": "RAMP",
-    "U2-7": "DISCH",
-    "U2-8": "V_LAMP",
-    "U2-4": "V_LAMP",
-    "U2-3": "",
-    "U2-2": "RAMP",
-    "U2-1": "GND",
-    "U3-5": "V_LAMP",
-    "U3-4": "RAMP_BUF",
-    "U3-3": "RAMP",
-    "U3-2": "GND",
-    "U3-1": "RAMP_BUF",
-    "U4-5": "V_LAMP",
-    "U4-4": "FB",
-    "U4-3": "DIM_REF",
-    "U4-2": "GND",
-    "U4-1": "DRIVE"
+    "C1-2@681.1,555.1": "GND",
+    "C1-1@681.1,476.4": "VBUS",
+    "C2-2@421,722.4": "GND",
+    "C2-1@295.6,722.4": "VBAT",
+    "C3-2@799.2,854.3": "GND",
+    "C3-1@799.2,799.2": "V_LAMP",
+    "C4-2@1055.1,858.3": "GND",
+    "C4-1@1055.1,803.1": "V_LAMP",
+    "C5-2@917,346.5": "GND",
+    "C5-1@791.6,346.5": "RAMP",
+    "C6-2@1086.6,535.4": "GND",
+    "C6-1@1031.5,535.4": "CONTROL",
+    "C7-2@1133.9,862.2": "GND",
+    "C7-1@1133.9,807.1": "V_LAMP",
+    "C8-2@1413.4,901.6": "GND",
+    "C8-1@1413.4,846.5": "V_LAMP",
+    "C9-2@1413.4,590.6": "FB",
+    "C9-1@1358.3,590.6": "DRIVE",
+    "D1-1@608.7,421.3": "VSYS",
+    "D1-2@698.4,421.3": "VBUS",
+    "D2-2@588.6,293.3": "CHG_STAT",
+    "D2-1@671.3,293.3": "CHG_LED_A",
+    "D3-2@1545.3,1063": "LED_K",
+    "D3-1@1604.3,1063": "LED_A",
+    "J1-A5@296.4,228.1": "CC1",
+    "J1-B5@335.7,228.1": "CC2",
+    "J1-A9@375.9,228.1": "VBUS",
+    "J1-B9@256.2,228.1": "VBUS",
+    "J1-A12@424.3,228.1": "GND",
+    "J1-B12@207.8,228.1": "GND",
+    "J1-10@144.9,216.7": "GND",
+    "J1-7@485,216.7": "GND",
+    "J1-8@485,67.1": "GND",
+    "J1-9@144.9,67.1": "GND",
+    "J2-2@255.9,1063": "GND",
+    "J2-1@334.6,1063": "VBAT",
+    "Q1-2@498,946.9": "VSYS",
+    "Q1-3@535.4,856.3": "VBAT",
+    "Q1-1@572.8,946.9": "VBUS",
+    "Q2-1@1598.4,777.6": "GATE",
+    "Q2-2@1598.4,852.4": "SENSE",
+    "Q2-3@1519.7,815": "LED_K",
+    "R1-2@250.1,374": "GND",
+    "R1-1@190.8,374": "CC1",
+    "R2-2@340.4,374": "GND",
+    "R2-1@399.7,374": "CC2",
+    "R3-2@659.6,633.9": "GND",
+    "R3-1@600.3,633.9": "PROG",
+    "R4-2@541.5,338.6": "",
+    "R4-1@482.2,338.6": "VBUS",
+    "R5-2@588.7,779.5": "GND",
+    "R5-1@529.4,779.5": "VBUS",
+    "R6-2@935.2,822.8": "DISCH",
+    "R6-1@875.9,822.8": "V_LAMP",
+    "R7-2@875.9,427.2": "RAMP",
+    "R7-1@935.2,427.2": "DISCH",
+    "R8-2@1269.8,818.9": "DIM_REF",
+    "R8-1@1210.5,818.9": "RAMP_BUF",
+    "R9-2@1247.9,521.7": "GND",
+    "R9-1@1307.2,521.7": "DIM_REF",
+    "R10-2@1510,527.6": "FB",
+    "R10-1@1450.7,527.6": "SENSE",
+    "R11-2@1368.2,440.9": "FB",
+    "R11-1@1308.9,440.9": "V_LAMP",
+    "R12-2@1521.8,921.3": "GATE",
+    "R12-1@1462.5,921.3": "DRIVE",
+    "R13-2@1641.7,817.1": "GND",
+    "R13-1@1641.7,757.7": "SENSE",
+    "R14-2@1486.4,1063": "LED_A",
+    "R14-1@1427,1063": "V_LAMP",
+    "R15-2@1565.1,689": "GND",
+    "R15-1@1505.8,689": "GATE",
+    "SW1-1@1641.7,395.7": "",
+    "SW1-2@1641.7,513.8": "VSYS",
+    "SW1-3@1641.7,572.8": "V_LAMP",
+    "SW1-4@1685,342.5": "GND",
+    "SW1-4@1775.6,342.5": "GND",
+    "SW1-4@1775.6,626": "GND",
+    "SW1-4@1685,626": "GND",
+    "U1-1@482.3,494": "CHG_STAT",
+    "U1-2@519.7,494": "GND",
+    "U1-3@557.1,494": "VBAT",
+    "U1-4@557.1,584.8": "VBUS",
+    "U1-5@482.3,584.8": "CHG_LED_A",
+    "U2-5@980.5,732.3": "CONTROL",
+    "U2-6@930.5,732.3": "RAMP",
+    "U2-7@880.5,732.3": "DISCH",
+    "U2-8@830.5,732.3": "V_LAMP",
+    "U2-4@980.5,527.6": "V_LAMP",
+    "U2-3@930.5,527.6": "",
+    "U2-2@880.5,527.6": "RAMP",
+    "U2-1@830.5,527.6": "GND",
+    "U3-5@1106.3,663.4": "V_LAMP",
+    "U3-4@1106.3,738.2": "RAMP_BUF",
+    "U3-3@1208.7,738.2": "RAMP",
+    "U3-2@1208.7,700.8": "GND",
+    "U3-1@1208.7,663.4": "RAMP_BUF",
+    "U4-5@1346.5,667.3": "V_LAMP",
+    "U4-4@1346.5,742.1": "FB",
+    "U4-3@1448.8,742.1": "DIM_REF",
+    "U4-2@1448.8,704.7": "GND",
+    "U4-1@1448.8,667.3": "DRIVE"
    },
    "netsAfterImport": [
     "GND",
@@ -643,6 +715,7 @@
     }
    ],
    "ratlineTotal": 1,
+   "ratlinePages": 1,
    "drc": {
     "totalCount": 5,
     "state": "failed",
@@ -762,121 +835,124 @@
    },
    "save": true,
    "padsAfterSave": {
-    "C1-2": "GND",
-    "C1-1": "VBUS",
-    "C2-2": "GND",
-    "C2-1": "VBAT",
-    "C3-2": "GND",
-    "C3-1": "V_LAMP",
-    "C4-2": "GND",
-    "C4-1": "V_LAMP",
-    "C5-2": "GND",
-    "C5-1": "RAMP",
-    "C6-2": "GND",
-    "C6-1": "CONTROL",
-    "C7-2": "GND",
-    "C7-1": "V_LAMP",
-    "C8-2": "GND",
-    "C8-1": "V_LAMP",
-    "C9-2": "FB",
-    "C9-1": "DRIVE",
-    "D1-1": "VSYS",
-    "D1-2": "VBUS",
-    "D2-2": "CHG_STAT",
-    "D2-1": "CHG_LED_A",
-    "D3-2": "LED_K",
-    "D3-1": "LED_A",
-    "J1-A5": "CC1",
-    "J1-B5": "CC2",
-    "J1-A9": "VBUS",
-    "J1-B9": "VBUS",
-    "J1-A12": "GND",
-    "J1-B12": "GND",
-    "J1-10": "GND",
-    "J1-7": "GND",
-    "J1-8": "GND",
-    "J1-9": "GND",
-    "J2-2": "GND",
-    "J2-1": "VBAT",
-    "Q1-2": "VSYS",
-    "Q1-3": "VBAT",
-    "Q1-1": "VBUS",
-    "Q2-1": "GATE",
-    "Q2-2": "SENSE",
-    "Q2-3": "LED_K",
-    "R1-2": "GND",
-    "R1-1": "CC1",
-    "R2-2": "GND",
-    "R2-1": "CC2",
-    "R3-2": "GND",
-    "R3-1": "PROG",
-    "R4-2": "",
-    "R4-1": "VBUS",
-    "R5-2": "GND",
-    "R5-1": "VBUS",
-    "R6-2": "DISCH",
-    "R6-1": "V_LAMP",
-    "R7-2": "RAMP",
-    "R7-1": "DISCH",
-    "R8-2": "DIM_REF",
-    "R8-1": "RAMP_BUF",
-    "R9-2": "GND",
-    "R9-1": "DIM_REF",
-    "R10-2": "FB",
-    "R10-1": "SENSE",
-    "R11-2": "FB",
-    "R11-1": "V_LAMP",
-    "R12-2": "GATE",
-    "R12-1": "DRIVE",
-    "R13-2": "GND",
-    "R13-1": "SENSE",
-    "R14-2": "LED_A",
-    "R14-1": "V_LAMP",
-    "R15-2": "GND",
-    "R15-1": "GATE",
-    "SW1-1": "",
-    "SW1-2": "VSYS",
-    "SW1-3": "V_LAMP",
-    "SW1-4": "GND",
-    "U1-1": "CHG_STAT",
-    "U1-2": "GND",
-    "U1-3": "VBAT",
-    "U1-4": "VBUS",
-    "U1-5": "CHG_LED_A",
-    "U2-5": "CONTROL",
-    "U2-6": "RAMP",
-    "U2-7": "DISCH",
-    "U2-8": "V_LAMP",
-    "U2-4": "V_LAMP",
-    "U2-3": "",
-    "U2-2": "RAMP",
-    "U2-1": "GND",
-    "U3-5": "V_LAMP",
-    "U3-4": "RAMP_BUF",
-    "U3-3": "RAMP",
-    "U3-2": "GND",
-    "U3-1": "RAMP_BUF",
-    "U4-5": "V_LAMP",
-    "U4-4": "FB",
-    "U4-3": "DIM_REF",
-    "U4-2": "GND",
-    "U4-1": "DRIVE"
+    "C1-2@681.1,555.1": "GND",
+    "C1-1@681.1,476.4": "VBUS",
+    "C2-2@421,722.4": "GND",
+    "C2-1@295.6,722.4": "VBAT",
+    "C3-2@799.2,854.3": "GND",
+    "C3-1@799.2,799.2": "V_LAMP",
+    "C4-2@1055.1,858.3": "GND",
+    "C4-1@1055.1,803.1": "V_LAMP",
+    "C5-2@917,346.5": "GND",
+    "C5-1@791.6,346.5": "RAMP",
+    "C6-2@1086.6,535.4": "GND",
+    "C6-1@1031.5,535.4": "CONTROL",
+    "C7-2@1133.9,862.2": "GND",
+    "C7-1@1133.9,807.1": "V_LAMP",
+    "C8-2@1413.4,901.6": "GND",
+    "C8-1@1413.4,846.5": "V_LAMP",
+    "C9-2@1413.4,590.6": "FB",
+    "C9-1@1358.3,590.6": "DRIVE",
+    "D1-1@608.7,421.3": "VSYS",
+    "D1-2@698.4,421.3": "VBUS",
+    "D2-2@588.6,293.3": "CHG_STAT",
+    "D2-1@671.3,293.3": "CHG_LED_A",
+    "D3-2@1545.3,1063": "LED_K",
+    "D3-1@1604.3,1063": "LED_A",
+    "J1-A5@296.4,228.1": "CC1",
+    "J1-B5@335.7,228.1": "CC2",
+    "J1-A9@375.9,228.1": "VBUS",
+    "J1-B9@256.2,228.1": "VBUS",
+    "J1-A12@424.3,228.1": "GND",
+    "J1-B12@207.8,228.1": "GND",
+    "J1-10@144.9,216.7": "GND",
+    "J1-7@485,216.7": "GND",
+    "J1-8@485,67.1": "GND",
+    "J1-9@144.9,67.1": "GND",
+    "J2-2@255.9,1063": "GND",
+    "J2-1@334.6,1063": "VBAT",
+    "Q1-2@498,946.9": "VSYS",
+    "Q1-3@535.4,856.3": "VBAT",
+    "Q1-1@572.8,946.9": "VBUS",
+    "Q2-1@1598.4,777.6": "GATE",
+    "Q2-2@1598.4,852.4": "SENSE",
+    "Q2-3@1519.7,815": "LED_K",
+    "R1-2@250.1,374": "GND",
+    "R1-1@190.8,374": "CC1",
+    "R2-2@340.4,374": "GND",
+    "R2-1@399.7,374": "CC2",
+    "R3-2@659.6,633.9": "GND",
+    "R3-1@600.3,633.9": "PROG",
+    "R4-2@541.5,338.6": "",
+    "R4-1@482.2,338.6": "VBUS",
+    "R5-2@588.7,779.5": "GND",
+    "R5-1@529.4,779.5": "VBUS",
+    "R6-2@935.2,822.8": "DISCH",
+    "R6-1@875.9,822.8": "V_LAMP",
+    "R7-2@875.9,427.2": "RAMP",
+    "R7-1@935.2,427.2": "DISCH",
+    "R8-2@1269.8,818.9": "DIM_REF",
+    "R8-1@1210.5,818.9": "RAMP_BUF",
+    "R9-2@1247.9,521.7": "GND",
+    "R9-1@1307.2,521.7": "DIM_REF",
+    "R10-2@1510,527.6": "FB",
+    "R10-1@1450.7,527.6": "SENSE",
+    "R11-2@1368.2,440.9": "FB",
+    "R11-1@1308.9,440.9": "V_LAMP",
+    "R12-2@1521.8,921.3": "GATE",
+    "R12-1@1462.5,921.3": "DRIVE",
+    "R13-2@1641.7,817.1": "GND",
+    "R13-1@1641.7,757.7": "SENSE",
+    "R14-2@1486.4,1063": "LED_A",
+    "R14-1@1427,1063": "V_LAMP",
+    "R15-2@1565.1,689": "GND",
+    "R15-1@1505.8,689": "GATE",
+    "SW1-1@1641.7,395.7": "",
+    "SW1-2@1641.7,513.8": "VSYS",
+    "SW1-3@1641.7,572.8": "V_LAMP",
+    "SW1-4@1685,342.5": "GND",
+    "SW1-4@1775.6,342.5": "GND",
+    "SW1-4@1775.6,626": "GND",
+    "SW1-4@1685,626": "GND",
+    "U1-1@482.3,494": "CHG_STAT",
+    "U1-2@519.7,494": "GND",
+    "U1-3@557.1,494": "VBAT",
+    "U1-4@557.1,584.8": "VBUS",
+    "U1-5@482.3,584.8": "CHG_LED_A",
+    "U2-5@980.5,732.3": "CONTROL",
+    "U2-6@930.5,732.3": "RAMP",
+    "U2-7@880.5,732.3": "DISCH",
+    "U2-8@830.5,732.3": "V_LAMP",
+    "U2-4@980.5,527.6": "V_LAMP",
+    "U2-3@930.5,527.6": "",
+    "U2-2@880.5,527.6": "RAMP",
+    "U2-1@830.5,527.6": "GND",
+    "U3-5@1106.3,663.4": "V_LAMP",
+    "U3-4@1106.3,738.2": "RAMP_BUF",
+    "U3-3@1208.7,738.2": "RAMP",
+    "U3-2@1208.7,700.8": "GND",
+    "U3-1@1208.7,663.4": "RAMP_BUF",
+    "U4-5@1346.5,667.3": "V_LAMP",
+    "U4-4@1346.5,742.1": "FB",
+    "U4-3@1448.8,742.1": "DIM_REF",
+    "U4-2@1448.8,704.7": "GND",
+    "U4-1@1448.8,667.3": "DRIVE"
    }
   },
   "pcbPadDiff": {
-   "R4-2": [
+   "R4-2@541.5,338.6": [
     "CHG_LED_A",
     ""
    ],
-   "U1-5": [
+   "U1-5@482.3,584.8": [
     "PROG",
     "CHG_LED_A"
    ]
   },
   "hashesAfter": {
-   "LiIon-555-Breathing-Light.eprj3": "21c6c3d7d6879c6823731442edc655e2bfe85b3020396b6a652dce9b41769e97",
-   "pcb/PCB2.epcb2": "fbe91b5ab0c6726370474f1cf8dd8bb87725d0242eb0ce3d72bfab7593e5499c",
-   "sch/Schematic1/P1.esch2": "f0fc3371d6672786e7d6cedf27d3b7e90db970c6f055c256c6751bf390d669d2",
+   "LiIon-555-Breathing-Light.eprj3": "ef4ebe3c69e9430d4bada6c4850d0a3e3b7bb69e731de9baa22967397a4b7c91",
+   "pcb/PCB2.epcb2": "acf24c6499c5ffd648a85876383658e599ec412fb11b07bc0c061d4f4e25508c",
+   "sch/Schematic1/P1.esch2": "375a55e7e5c8bc652008558482e9b23693d846e11698f9e0ae3f7ebf606c2d51",
    "sch/Schematic1/Schematic1.ecfg": "f7e9fe90f9ca42e5fd5e59c8862479327788ca3df9d0144968c5b276b5f9cf32"
   },
   "fileChanges": [
@@ -888,13 +964,92 @@
    "pads": 102,
    "ratlines": 1,
    "drc": 5,
+   "drcViolations": [
+    {
+     "ruleName": "copperThickness1oz",
+     "errorType": "Safe Spacing",
+     "explanation": "copperThickness1oz",
+     "obj1": "d8a725ac66abdc54",
+     "obj1Type": "Track",
+     "obj2": "5aa164f67bec9af6e7",
+     "obj2Type": "SMD Pad",
+     "position": {
+      "x": 541.5,
+      "y": 338.6
+     },
+     "layerIds": [
+      1
+     ]
+    },
+    {
+     "ruleName": "copperThickness1oz",
+     "errorType": "Safe Spacing",
+     "explanation": "copperThickness1oz",
+     "obj1": "0268bc597f21852c",
+     "obj1Type": "Track",
+     "obj2": "96a26fc27b9952abe8",
+     "obj2Type": "SMD Pad",
+     "position": {
+      "x": 482.30000000000007,
+      "y": 584.8
+     },
+     "layerIds": [
+      1
+     ]
+    },
+    {
+     "ruleName": "copperThickness1oz",
+     "errorType": "Safe Spacing",
+     "explanation": "copperThickness1oz",
+     "obj1": "12e4acb73f2bad67",
+     "obj1Type": "Track",
+     "obj2": "96a26fc27b9952abe8",
+     "obj2Type": "SMD Pad",
+     "position": {
+      "x": 481,
+      "y": 586.6
+     },
+     "layerIds": [
+      1
+     ]
+    },
+    {
+     "ruleName": "Common",
+     "errorType": "No Connection",
+     "explanation": "Common",
+     "obj1": "96a26fc27b9952abe8",
+     "obj1Type": "SMD Pad",
+     "position": {
+      "x": 482.2849999999999,
+      "y": 584.7901
+     },
+     "layerIds": [
+      1
+     ]
+    },
+    {
+     "ruleName": "Common",
+     "errorType": "No Connection",
+     "explanation": "Common",
+     "obj1": "d8a725ac66abdc54",
+     "obj1Type": "Track",
+     "position": {
+      "x": 585.25,
+      "y": 338.6
+     },
+     "layerIds": [
+      1
+     ]
+    }
+   ],
+   "drcState": "failed",
    "erc": [
     {
      "type": "warn",
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "c932e1271f289f10",
+       "primitiveId": "d8d44c1b1716eed4",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }
@@ -928,8 +1083,12 @@
   "judgment": {
    "oldPin": {
     "key": "R4-2",
-    "netBefore": "CHG_LED_A",
-    "netAfter": "",
+    "netBefore": [
+     "CHG_LED_A"
+    ],
+    "netAfter": [
+     ""
+    ],
     "detached": true,
     "schematicNetBefore": [
      "D2-1",
@@ -942,15 +1101,25 @@
    },
    "newPin": {
     "key": "U1-5",
-    "netBefore": "PROG",
-    "netAfter": "CHG_LED_A",
+    "netBefore": [
+     "PROG"
+    ],
+    "netAfter": [
+     "CHG_LED_A"
+    ],
     "joined": true,
-    "donorNetBefore": "PROG"
+    "donorNetBefore": [
+     "PROG"
+    ]
    },
    "donorSurvivor": {
     "key": "R3-1",
-    "netBefore": "PROG",
-    "netAfter": "PROG",
+    "netBefore": [
+     "PROG"
+    ],
+    "netAfter": [
+     "PROG"
+    ],
     "unchanged": true,
     "schematicPinsAfter": [
      "R3-1"
@@ -958,16 +1127,30 @@
    },
    "otherEndOfSignal": {
     "key": "D2-1",
-    "netBefore": "CHG_LED_A",
-    "netAfter": "CHG_LED_A",
+    "netBefore": [
+     "CHG_LED_A"
+    ],
+    "netAfter": [
+     "CHG_LED_A"
+    ],
     "unchanged": true
    },
    "unrelatedPadsChanged": [],
    "unrelatedPadsUnchanged": true,
    "padCount": {
+    "before": 102,
+    "after": 102
+   },
+   "distinctPadNames": {
     "before": 99,
     "after": 99
    },
+   "unrelatedLinesUnchanged": true,
+   "lineCount": {
+    "before": 457,
+    "after": 457
+   },
+   "linesChangedSample": [],
    "signalRatlinesAfter": [
     {
      "primitiveId": "rat96a26fc27b9952abe8d8a725ac66abdc54",
@@ -991,6 +1174,98 @@
    "ratlineTotalAfter": 1,
    "drcBefore": 0,
    "drcAfter": 5,
+   "drcAttribution": [
+    {
+     "rule": "copperThickness1oz",
+     "type": "Safe Spacing",
+     "position": {
+      "x": 541.5,
+      "y": 338.6
+     },
+     "obj1": {
+      "id": "d8a725ac66abdc54",
+      "kind": "track",
+      "net": "CHG_LED_A"
+     },
+     "obj2": {
+      "id": "5aa164f67bec9af6e7",
+      "kind": "pad",
+      "pin": "R4-2",
+      "net": "",
+      "netBefore": "CHG_LED_A"
+     }
+    },
+    {
+     "rule": "copperThickness1oz",
+     "type": "Safe Spacing",
+     "position": {
+      "x": 482.30000000000007,
+      "y": 584.8
+     },
+     "obj1": {
+      "id": "0268bc597f21852c",
+      "kind": "track",
+      "net": "PROG"
+     },
+     "obj2": {
+      "id": "96a26fc27b9952abe8",
+      "kind": "pad",
+      "pin": "U1-5",
+      "net": "CHG_LED_A",
+      "netBefore": "PROG"
+     }
+    },
+    {
+     "rule": "copperThickness1oz",
+     "type": "Safe Spacing",
+     "position": {
+      "x": 481,
+      "y": 586.6
+     },
+     "obj1": {
+      "id": "12e4acb73f2bad67",
+      "kind": "track",
+      "net": "PROG"
+     },
+     "obj2": {
+      "id": "96a26fc27b9952abe8",
+      "kind": "pad",
+      "pin": "U1-5",
+      "net": "CHG_LED_A",
+      "netBefore": "PROG"
+     }
+    },
+    {
+     "rule": "Common",
+     "type": "No Connection",
+     "position": {
+      "x": 482.2849999999999,
+      "y": 584.7901
+     },
+     "obj1": {
+      "id": "96a26fc27b9952abe8",
+      "kind": "pad",
+      "pin": "U1-5",
+      "net": "CHG_LED_A",
+      "netBefore": "PROG"
+     },
+     "obj2": null
+    },
+    {
+     "rule": "Common",
+     "type": "No Connection",
+     "position": {
+      "x": 585.25,
+      "y": 338.6
+     },
+     "obj1": {
+      "id": "d8a725ac66abdc54",
+      "kind": "track",
+      "net": "CHG_LED_A"
+     },
+     "obj2": null
+    }
+   ],
    "ercBefore": [
     {
      "type": "warn",
@@ -1010,7 +1285,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "c932e1271f289f10",
+       "primitiveId": "d8d44c1b1716eed4",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }
@@ -1094,6 +1369,7 @@
     "sch/Schematic1/P1.esch2": "1d6672ea7481f6a9ddab49148762ce51f26ced16ee296250341ec6b6115da020",
     "sch/Schematic1/Schematic1.ecfg": "f7e9fe90f9ca42e5fd5e59c8862479327788ca3df9d0144968c5b276b5f9cf32"
    },
+   "removedExtraFiles": [],
    "diff": {
     "changed": [],
     "missing": [],
@@ -1149,6 +1425,20 @@
    "missing": [],
    "added": [],
    "ok": true
+  },
+  "criteria": {
+   "oldPinDetached": true,
+   "newPinJoined": true,
+   "otherEndpointsUnchanged": true,
+   "unrelatedPadsUnchanged": true,
+   "unrelatedLinesUnchanged": true,
+   "expectedRatlineMarked": true,
+   "importChangesTrue": true,
+   "pcbSaveTrue": true,
+   "expectedProjectFilesChanged": true,
+   "padIndexComplete": true,
+   "rollbackClean": true,
+   "originalPristine": true
   }
  }
 }

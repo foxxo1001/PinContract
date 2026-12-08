@@ -59,15 +59,63 @@
    "net": "PROG"
   }
  },
- "runDir": "<repo>\\tmp\\runs\\20261207T063942Z-repin-full-inject",
+ "runDir": "<repo>\\tmp\\runs\\20261208T085020Z-repin-full-inject",
  "mode": "full",
  "injectFailure": true,
  "stages": {
+  "sessions": [
+   {
+    "tag": "baseline",
+    "opened": "fe94662b-91eb-4e07-acb4-13d7e435cfd4",
+    "sessionId": "fe94662b-91eb-4e07-acb4-13d7e435cfd4",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   },
+   {
+    "tag": "abort",
+    "opened": "3c69dfeb-6a35-4867-ab16-8af23ef80f57",
+    "sessionId": "3c69dfeb-6a35-4867-ab16-8af23ef80f57",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   },
+   {
+    "tag": "after-injected-rollback",
+    "opened": "cd194a1d-797c-4f2a-b51d-5cb8558631ea",
+    "sessionId": "cd194a1d-797c-4f2a-b51d-5cb8558631ea",
+    "closeStatus": "closed",
+    "verified": true,
+    "viaAbort": false
+   }
+  ],
+  "doctor": {
+   "endpoint": "JLCEDAPro6364a4ad",
+   "connected": true,
+   "bridgeVersion": "4.1.126.e878aa07",
+   "versionMatch": true,
+   "resultChannel": null
+  },
   "originalUntouched": {
    "changed": [],
    "missing": [],
    "added": [],
    "ok": true
+  },
+  "workingCopy": {
+   "copyDir": "<repo>/tmp/555-spike/LiIon-555-Breathing-Light",
+   "existedBefore": true,
+   "before": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   },
+   "rebuilt": false,
+   "after": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   }
   },
   "stash": {
    "LiIon-555-Breathing-Light.eprj3": "fc28328c671eb5b669ddd10f7731301ff0d66022f0f9fda5938b15fdb905cf56",
@@ -213,6 +261,16 @@
      "parent": "bf54c339e5e1dfe5"
     }
    },
+   "noConnectPrecheck": {
+    "requested": true,
+    "found": true,
+    "noConnected": false,
+    "pinCount": 5,
+    "candidates": 1,
+    "pinPrimitiveId": "53a526696ba38a84-e21",
+    "x": 495,
+    "y": 875
+   },
    "removePinWires": {
     "ok": true,
     "value": {
@@ -223,7 +281,7 @@
    "afterRemovePinWires": {
     "ok": true,
     "value": {
-     "waitedMs": 606,
+     "waitedMs": 627,
      "pendingDocs": []
     }
    },
@@ -290,21 +348,21 @@
    "repairStubWire": {
     "ok": true,
     "value": {
-     "primitiveId": "5a78151969efa39d",
+     "primitiveId": "978cc2abfae7a24b",
      "net": ""
     }
    },
    "repairLabel": {
     "ok": true,
     "value": {
-     "primitiveId": "cafe2c97d540bc06",
+     "primitiveId": "949335a53e1c6535",
      "net": "PROG"
     }
    },
    "finalSettle": {
     "ok": true,
     "value": {
-     "waitedMs": 617,
+     "waitedMs": 577,
      "pendingDocs": []
     }
    },
@@ -339,7 +397,7 @@
      "rule": "SHOWDANDLING",
      "primitives": [
       {
-       "primitiveId": "5a78151969efa39d",
+       "primitiveId": "978cc2abfae7a24b",
        "sheet": "8f389c5aa0dbdf8f",
        "name": "$1N244"
       }
@@ -379,8 +437,11 @@
     "added": []
    },
    "ok": true,
+   "removedExtraFiles": [],
    "netlistIdentical": true,
    "padsIdentical": true,
+   "netlistSha256": "b9d5fb2ec6c2e284718a06b639f54f2e2b6584e8f67fe671d85ea32eb3b1f127",
+   "baselineNetlistSha256": "b9d5fb2ec6c2e284718a06b639f54f2e2b6584e8f67fe671d85ea32eb3b1f127",
    "erc": [
     {
      "type": "warn",
@@ -395,7 +456,12 @@
     }
    ],
    "drc": 0,
-   "ratlines": 0
+   "ratlines": 0,
+   "finalDiff": {
+    "changed": [],
+    "missing": [],
+    "added": []
+   }
   },
   "originalUntouchedFinal": {
    "changed": [],
@@ -404,5 +470,6 @@
    "ok": true
   }
  },
- "error": "RuntimeError: INJECTED FAILURE: aborting after the schematic write, before the PCB update (rollback must restore the baseline)"
+ "error": "InjectedFailure: INJECTED FAILURE: aborting after the schematic write, before the PCB update (rollback must restore the baseline)",
+ "injectedFailureRaised": true
 }
