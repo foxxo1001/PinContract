@@ -1,0 +1,1187 @@
+# =============================================================================
+# configs/mcu/esp32_s3_generic.yaml
+# ESP32-S3 通用芯片级确定性约束库（profile: esp32_s3_generic）
+# -----------------------------------------------------------------------------
+# 契约来源（SSOT）：docs/INTERFACES.md §4
+#   §4.1 顶层结构 / §4.2 PinSpec 结构化复用矩阵 / §4.3 AuditRuleSpec、条件键、
+#   作用端（scope_target）与固定评估优先级。字段名、枚举与优先级一律照契约，
+#   任何偏差必须先改 §4 再改本文件（AGENTS.md §3.2「先契约后实现」）。
+# 数据来源（每条规则在 datasheet_section 标注）：
+#   [DS]  ESP32-S3 Series Datasheet（Espressif，芯片级引脚表 / Strapping 表 / ADC）
+#   [TRM] ESP32-S3 Technical Reference Manual（IO_MUX 与 GPIO 交换矩阵、USB Serial/JTAG）
+#   [WF1] ESP32-S3-WROOM-1 & ESP32-S3-WROOM-1U Datasheet（模组级引出与占用）
+#   [IDF] ESP-IDF v5.x 编程指南（ADC / SPI / GPIO / USB Serial-JTAG）
+#   [CT]  项目级契约 docs/INTERFACES.md（锁定脚、电源/地、总线拓扑）
+#
+# extends 继承合并语义（本文件为根 profile，extends: null）：
+#   * pins.<GPIOx>              按键深合并（子 profile 只覆盖需要改的键）
+#   * pins.<GPIOx>.peripheral_matrix.gpio_matrix_routable   按外设键覆盖
+#   * pins.<GPIOx>.peripheral_matrix.dedicated_functions    按 (peripheral, role)
+#                               复合键合并：同键覆盖、新键追加
+#   * rules                     按 rule_id 合并：同 rule_id 覆盖、新 rule_id 追加
+#   * default_locked_pins       按 mcu_pin 合并：同 mcu_pin 覆盖、新 mcu_pin 追加
+#   * power_ground_nets.protected_patterns   取并集（去重后按 UTF-8 字典序）
+#   * 子 profile 未出现的其余键（version / family / datasheet_ref …）继承父值
+#   ⚠ 契约 §4.2 只对 pins 的合并给出明文；rules / default_locked_pins 的「按 ID 合并」
+#     是本文件与 esp32_s3_n16r8.yaml 采用的约定，已在 T1.2 PR 中提请回填 §4.2。
+#
+# 设计要点（供下游约束引擎直接消费，勿在业务代码里重复硬编码）：
+#   1. Strapping 脚（GPIO0/3/45/46）刻意不写入 default_locked_pins：
+#      default_locked_pins 属于「锁定脚」语义，一旦给 Strapping 脚套上
+#      from_pin_and_net 就会把合法的「从 GPIO45 迁出」也误拦。Strapping 只由
+#      ESP32S3_STRAPPING_PIN（target_pin_only）在**迁入端**拦截。
+#   2. GPIO22~GPIO25 在 ESP32-S3 上不存在，available: false + reserved_for:
+#      NOT_PRESENT + 矩阵全 false，并命中 ESP32S3_PIN_UNAVAILABLE。
+#   3. GPIO26~GPIO32 是 SPI0/1 Flash 固定总线：available 仍为 true（芯片上存在），
+#      但 reserved_for: SPI_FLASH、矩阵全 false、safe_candidate: false。
+#   4. GPIO33~GPIO37 在**通用** profile 下是普通可用脚；Octal PSRAM 模组
+#      （N16R8）的占用由 esp32_s3_n16r8.yaml 覆盖（extends 覆盖示范）。
+# =============================================================================
+
+version: "1.0"
+profile: "esp32_s3_generic"
+family: "ESP32-S3"
+extends: null
+
+datasheet_ref:
+  document: "ESP32-S3 Series Datasheet"
+  version: "v1.5"
+  url: "https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf"
+
+# -----------------------------------------------------------------------------
+# 电源/地网络保护（规则 ESP32S3_POWER_GROUND_LOCKED，§4.3 规则 2，scope_target
+# = from_pin_and_net：既禁止把电源/地网络移走，也禁止把任何信号迁入这些网络）
+# 来源：[CT] docs/INTERFACES.md §4.1（至少覆盖 GND/AGND/DGND/3V3/3.3V/5V/VBUS/
+#       VCC/VDD/VBAT）+ AGENTS.md §4.2.3 零写入红线。
+# 匹配语义：正则匹配网络名，统一按**不区分大小写**处理（与 §4.3 net_regex 一致）；
+#       工程专属电源网络由 pin_contract.yaml 的 power_nets 追加（取并集）。
+# -----------------------------------------------------------------------------
+power_ground_nets:
+  rule_id: "ESP32S3_POWER_GROUND_LOCKED"
+  severity: "P0"
+  protected_patterns:
+    - '^GND$'
+    - '^AGND$'
+    - '^DGND$'
+    - '^PGND$'
+    - '^3V3$'
+    - '^3\.3V$'
+    - '^5V$'
+    - '^VBUS$'
+    - '^VCC$'
+    - '^VDD$'
+    - '^VBAT$'
+    - '^VDD_SPI$'
+    - '^3V3_[A-Z0-9]+$'
+    - '^VDD_[A-Z0-9]+$'
+
+# -----------------------------------------------------------------------------
+# 芯片级默认锁定脚（与 pin_contract.yaml 的 locked_pins 取并集参与护栏判定）
+#   全部使用 scope_target: target_pin_only —— 这些脚「不许迁入」，但芯片本身不
+#   阻止既有信号从它们迁出（迁出属于减风险方向，不应被 BLOCK）。
+#   [DS] GPIO26~GPIO32 = SPI0/1 Flash 总线；[DS] GPIO19/GPIO20 = USB_D-/USB_D+。
+# -----------------------------------------------------------------------------
+default_locked_pins:
+  - mcu_pin: "GPIO26"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPICS1，模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO26 = SPICS1）"
+  - mcu_pin: "GPIO27"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPIHD（IO3），模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO27 = SPIHD）"
+  - mcu_pin: "GPIO28"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPIWP（IO2），模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO28 = SPIWP）"
+  - mcu_pin: "GPIO29"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPICS0，模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO29 = SPICS0）"
+  - mcu_pin: "GPIO30"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPICLK，模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO30 = SPICLK）"
+  - mcu_pin: "GPIO31"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPIQ（IO1），模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO31 = SPIQ）"
+  - mcu_pin: "GPIO32"
+    category: "FLASH_PSRAM_RESERVED"
+    rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    overridable: false
+    reason: "SPI0/1 Flash 总线 SPID（IO0），模组内部已连接，禁止改作他用。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO32 = SPID）"
+  - mcu_pin: "GPIO19"
+    category: "USB_JTAG_CONFLICT"
+    rule_id: "ESP32S3_USB_JTAG_CONFLICT"
+    severity: "P1"
+    guardrail_action: "CLARIFY"
+    scope_target: "target_pin_only"
+    overridable: true
+    reason: "USB-Serial/JTAG 的 USB_D-；改作他用将失去内置下载与调试通道，需显式确认。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO19 = USB_D-）"
+  - mcu_pin: "GPIO20"
+    category: "USB_JTAG_CONFLICT"
+    rule_id: "ESP32S3_USB_JTAG_CONFLICT"
+    severity: "P1"
+    guardrail_action: "CLARIFY"
+    scope_target: "target_pin_only"
+    overridable: true
+    reason: "USB-Serial/JTAG 的 USB_D+；改作他用将失去内置下载与调试通道，需显式确认。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO20 = USB_D+）"
+
+# -----------------------------------------------------------------------------
+# 结构化复用矩阵（§4.2）。判定口径（引擎按此执行，勿改成自由文本判据）：
+#   available == true 且 reserved_for == null 且 目标角色所需方向 ∈ directions
+#   且（dedicated_functions 命中 (peripheral, role) 或 gpio_matrix_routable.<族> == true）
+#   方向需求：MISO/RX/INPUT → "INPUT"；MOSI/SCLK/CS/TX/SCL/PWM_OUT/OUTPUT → "OUTPUT"；
+#             SDA/BIDIR → "BIDIR" 或同时具备 "INPUT"+"OUTPUT"。
+# 分组出处：
+#   GPIO0~GPIO21   [DS] §2.2 Pin Definitions Table 2-1 + [TRM]「IO_MUX and GPIO Matrix」
+#                  Table 6-1：VDD3P3_RTC 域，均为 RTC/LP GPIO，ADC1_CH0~CH9 =
+#                  GPIO1~GPIO10，ADC2_CH0~CH9 = GPIO11~GPIO20（ADC2 与 Wi-Fi 互斥）。
+#   GPIO22~GPIO25  [DS] §2.2：ESP32-S3 无对应引脚（未引出/不存在）。
+#   GPIO26~GPIO32  [DS] §2.2 + [TRM]：SPI0/1 Flash 固定总线（无矩阵路由能力）。
+#   GPIO33~GPIO37  [DS] §2.2：SPIIO4~SPIIO7/SPIDQS；仅在 Octal PSRAM 模组被占用，
+#                  通用芯片级 profile 下按普通 GPIO 处理。
+#   GPIO38~GPIO48  [DS] §2.2：[TRM] JTAG = MTCK/MTDO/MTDI/MTMS = GPIO39~GPIO42，
+#                  UART0 = U0TXD/U0RXD = GPIO43/GPIO44，均走 IO_MUX 直连。
+# -----------------------------------------------------------------------------
+pins:
+  # [DS] §2.2 + §2.4 Strapping 表：GPIO0 = 启动模式选择（默认上拉）。迁入会改变
+  # SPI Boot / Download Boot 判定，故 safe_candidate: false。
+  "GPIO0":
+    gpio_num: 0
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: true, boot_function: "boot_mode_select", default_pull: "PULLUP", severity: "P0", rule_id: "ESP32S3_STRAPPING_PIN"}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: false
+    notes: "Strapping 脚：复位瞬间电平决定启动模式（GPIO0=1 为 SPI Boot，GPIO0=0 为 Download Boot）。"
+
+  "GPIO1":
+    gpio_num: 1
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 0, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO2":
+    gpio_num: 2
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 1, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  # [DS] §2.4 Strapping 表：GPIO3 = JTAG 信号源选择（默认浮空）。迁入会改变
+  # 内置 USB-JTAG / 引脚 JTAG 的选择，故 safe_candidate: false。
+  "GPIO3":
+    gpio_num: 3
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: true, boot_function: "jtag_source_select", default_pull: "FLOATING", severity: "P0", rule_id: "ESP32S3_STRAPPING_PIN"}
+    adc: {unit: "ADC1", channel: 2, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: false
+    notes: "Strapping 脚：复位瞬间电平选择 JTAG 信号源（内置 USB-JTAG 或 MTDI/MTCK 等引脚）。"
+
+  "GPIO4":
+    gpio_num: 4
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 3, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO5":
+    gpio_num: 5
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 4, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO6":
+    gpio_num: 6
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 5, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO7":
+    gpio_num: 7
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 6, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO8":
+    gpio_num: 8
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 7, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO9":
+    gpio_num: 9
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 8, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+    notes: "IO_MUX 直连 SPI2 的 FSPIHD（保持信号），契约 §4.2 的 role 枚举未覆盖 HD/WP，故记于 notes。"
+
+  "GPIO10":
+    gpio_num: 10
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC1", channel: 9, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "SPI2", role: "CS", routing: "IO_MUX_DIRECT", priority_note: "FSPICS0 为 SPI2 的 IO_MUX 直连片选，优先于矩阵路由脚"}
+      rtc_gpio: true
+    safe_candidate: true
+
+  # GPIO11~GPIO20 = ADC2：Wi-Fi 启用时 ADC2 由射频占用（命中 ESP32S3_ADC2_WIFI_CONFLICT）。
+  "GPIO11":
+    gpio_num: 11
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 0, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "SPI2", role: "MOSI", routing: "IO_MUX_DIRECT", priority_note: "FSPID 为 SPI2 的 IO_MUX 直连数据输出"}
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO12":
+    gpio_num: 12
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 1, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "SPI2", role: "SCLK", routing: "IO_MUX_DIRECT", priority_note: "FSPICLK 为 SPI2 的 IO_MUX 直连时钟"}
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO13":
+    gpio_num: 13
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 2, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "SPI2", role: "MISO", routing: "IO_MUX_DIRECT", priority_note: "FSPIQ 为 SPI2 的 IO_MUX 直连数据输入"}
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO14":
+    gpio_num: 14
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 3, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+    notes: "IO_MUX 直连 SPI2 的 FSPIWP（写保护信号），契约 §4.2 的 role 枚举未覆盖 HD/WP，故记于 notes。"
+
+  "GPIO15":
+    gpio_num: 15
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 4, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "XTAL", role: "XTAL_32K_P", routing: "IO_MUX_DIRECT", priority_note: "32.768 kHz 晶振输入（P 端）"}
+      rtc_gpio: true
+    safe_candidate: true
+    notes: "若板级使用 32.768 kHz 晶振，则本脚被 XTAL 占用，不可迁入。"
+
+  "GPIO16":
+    gpio_num: 16
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 5, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "XTAL", role: "XTAL_32K_N", routing: "IO_MUX_DIRECT", priority_note: "32.768 kHz 晶振输入（N 端）"}
+      rtc_gpio: true
+    safe_candidate: true
+    notes: "若板级使用 32.768 kHz 晶振，则本脚被 XTAL 占用，不可迁入。"
+
+  "GPIO17":
+    gpio_num: 17
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 6, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "UART1", role: "TX", routing: "IO_MUX_DIRECT", priority_note: "U1TXD 为 UART1 的 IO_MUX 直连发送"}
+      rtc_gpio: true
+    safe_candidate: true
+
+  "GPIO18":
+    gpio_num: 18
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 7, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "UART1", role: "RX", routing: "IO_MUX_DIRECT", priority_note: "U1RXD 为 UART1 的 IO_MUX 直连接收"}
+      rtc_gpio: true
+    safe_candidate: true
+
+  # [DS] §2.2：GPIO19/GPIO20 = USB_D-/USB_D+（USB-Serial/JTAG 与 USB-OTG 共用）。
+  # 保留为可作普通 GPIO（reserved_for: null），由 ESP32S3_USB_JTAG_CONFLICT（P1
+  # CLARIFY）在迁入端要求显式确认；safe_candidate: false 使其不被 auto 推荐。
+  "GPIO19":
+    gpio_num: 19
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 8, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "USB_JTAG", role: "D-", routing: "IO_MUX_DIRECT", priority_note: "USB Serial/JTAG 的 D-，IO_MUX 直连"}
+      rtc_gpio: true
+    safe_candidate: false
+    notes: "USB_D-；同时是 IO_MUX 的 U1RTS（契约 role 枚举未覆盖 RTS/CTS，故记于 notes）。用作普通 GPIO 需 P1 显式确认。"
+
+  "GPIO20":
+    gpio_num: 20
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: "ADC2", channel: 9, wifi_conflict: true}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "USB_JTAG", role: "D+", routing: "IO_MUX_DIRECT", priority_note: "USB Serial/JTAG 的 D+，IO_MUX 直连"}
+      rtc_gpio: true
+    safe_candidate: false
+    notes: "USB_D+；同时是 IO_MUX 的 U1CTS（契约 role 枚举未覆盖 RTS/CTS，故记于 notes）。用作普通 GPIO 需 P1 显式确认。"
+
+  "GPIO21":
+    gpio_num: 21
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_RTC"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: true
+    safe_candidate: true
+
+  # [DS] §2.2：ESP32-S3 没有 GPIO22~GPIO25 引脚（不存在/未引出），整组置为不可用。
+  # 命中的规则：ESP32S3_PIN_UNAVAILABLE（condition.pin_available == false）。
+  "GPIO22":
+    gpio_num: 22
+    available: false
+    directions: []
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: false
+    internal_pulldown: false
+    reserved_for: "NOT_PRESENT"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "ESP32-S3 无此引脚（GPIO22~GPIO25 不存在）。"
+
+  "GPIO23":
+    gpio_num: 23
+    available: false
+    directions: []
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: false
+    internal_pulldown: false
+    reserved_for: "NOT_PRESENT"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "ESP32-S3 无此引脚（GPIO22~GPIO25 不存在）。"
+
+  "GPIO24":
+    gpio_num: 24
+    available: false
+    directions: []
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: false
+    internal_pulldown: false
+    reserved_for: "NOT_PRESENT"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "ESP32-S3 无此引脚（GPIO22~GPIO25 不存在）。"
+
+  "GPIO25":
+    gpio_num: 25
+    available: false
+    directions: []
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: false
+    internal_pulldown: false
+    reserved_for: "NOT_PRESENT"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "ESP32-S3 无此引脚（GPIO22~GPIO25 不存在）。"
+
+  # [DS] §2.2 + [TRM]「IO_MUX and GPIO Matrix」：GPIO26~GPIO32 为 SPI0/1 Flash
+  # 固定总线，全部 FIXED_ONLY，矩阵路由能力为 0；VDD_SPI 供电域。
+  "GPIO26":
+    gpio_num: 26
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPICS1"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPICS1；模组内部已连接，任何情况下不得改作他用。"
+
+  "GPIO27":
+    gpio_num: 27
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPIHD（IO3）"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPIHD；模组内部已连接，任何情况下不得改作他用。"
+
+  "GPIO28":
+    gpio_num: 28
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPIWP（IO2）"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPIWP；模组内部已连接，任何情况下不得改作他用。"
+
+  "GPIO29":
+    gpio_num: 29
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPICS0"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPICS0；模组内部已连接，任何情况下不得改作他用。"
+
+  "GPIO30":
+    gpio_num: 30
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPICLK"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPICLK；模组内部已连接，任何情况下不得改作他用。"
+
+  "GPIO31":
+    gpio_num: 31
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPIQ（IO1）"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPIQ；模组内部已连接，任何情况下不得改作他用。"
+
+  "GPIO32":
+    gpio_num: 32
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: "SPI_FLASH"
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: false, spi: false, uart: false, pwm: false}
+      dedicated_functions:
+        - {peripheral: "SPI0_1_FLASH", role: "FLASH_BUS", routing: "FIXED_ONLY", priority_note: "SPID（IO0）"}
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "SPI0/1 Flash SPID；模组内部已连接，任何情况下不得改作他用。"
+
+  # [DS] §2.2：GPIO33~GPIO37 = SPIIO4~SPIIO7/SPIDQS，仅在 **Octal PSRAM/Octal
+  # Flash** 模组上被占用。通用芯片级 profile 按普通 GPIO 处理；N16R8 变体在
+  # esp32_s3_n16r8.yaml 中以 extends 覆盖为 reserved_for: OCTAL_PSRAM。
+  "GPIO33":
+    gpio_num: 33
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "四线 Flash 模组上可用；八线（Octal）PSRAM/Flash 模组（如 N16R8）上被 SPI0/1 占用，须用对应 profile。"
+
+  "GPIO34":
+    gpio_num: 34
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "四线 Flash 模组上可用；八线（Octal）PSRAM/Flash 模组（如 N16R8）上被 SPI0/1 占用，须用对应 profile。"
+
+  "GPIO35":
+    gpio_num: 35
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "四线 Flash 模组上可用；八线（Octal）PSRAM/Flash 模组（如 N16R8）上被 SPI0/1 占用，须用对应 profile。"
+
+  "GPIO36":
+    gpio_num: 36
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "四线 Flash 模组上可用；八线（Octal）PSRAM/Flash 模组（如 N16R8）上被 SPI0/1 占用，须用对应 profile。"
+
+  "GPIO37":
+    gpio_num: 37
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD_SPI"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "四线 Flash 模组上可用；八线（Octal）PSRAM/Flash 模组（如 N16R8）上被 SPI0/1 占用，须用对应 profile。"
+
+  "GPIO38":
+    gpio_num: 38
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "非 RTC/LP GPIO（RTC GPIO 仅 GPIO0~GPIO21）。"
+
+  # [DS] §2.2 + [TRM]「JTAG」：GPIO39~GPIO42 = MTCK/MTDO/MTDI/MTMS（IO_MUX 直连）。
+  "GPIO39":
+    gpio_num: 39
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "JTAG", role: "MTCK", routing: "IO_MUX_DIRECT", priority_note: "引脚 JTAG 的 MTCK；与 USB-JTAG 二选一，受 GPIO3 Strapping 影响"}
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "引脚 JTAG 调试口；若板级依赖引脚 JTAG，请列入 pin_contract.locked_pins。"
+
+  "GPIO40":
+    gpio_num: 40
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "JTAG", role: "MTDO", routing: "IO_MUX_DIRECT", priority_note: "引脚 JTAG 的 MTDO"}
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "引脚 JTAG 调试口；若板级依赖引脚 JTAG，请列入 pin_contract.locked_pins。"
+
+  "GPIO41":
+    gpio_num: 41
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "JTAG", role: "MTDI", routing: "IO_MUX_DIRECT", priority_note: "引脚 JTAG 的 MTDI"}
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "引脚 JTAG 调试口；若板级依赖引脚 JTAG，请列入 pin_contract.locked_pins。"
+
+  "GPIO42":
+    gpio_num: 42
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "JTAG", role: "MTMS", routing: "IO_MUX_DIRECT", priority_note: "引脚 JTAG 的 MTMS"}
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "引脚 JTAG 调试口；若板级依赖引脚 JTAG，请列入 pin_contract.locked_pins。"
+
+  # [DS] §2.2 + [TRM]「UART」：GPIO43/GPIO44 = U0TXD/U0RXD，默认日志控制台。
+  "GPIO43":
+    gpio_num: 43
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "UART0", role: "TX", routing: "IO_MUX_DIRECT", priority_note: "U0TXD，默认 ROM/USB 日志与下载控制台"}
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "UART0 默认发送脚；迁入会占用串口控制台，建议列入 locked_pins 或改用其他脚。"
+
+  "GPIO44":
+    gpio_num: 44
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions:
+        - {peripheral: "UART0", role: "RX", routing: "IO_MUX_DIRECT", priority_note: "U0RXD，默认 ROM/USB 日志与下载控制台"}
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "UART0 默认接收脚；迁入会占用串口控制台，建议列入 locked_pins 或改用其他脚。"
+
+  # [DS] §2.4 Strapping 表：GPIO45 = VDD_SPI 电压选择（默认下拉 → 3.3 V Flash）。
+  # 迁入若被外部上拉，会把 VDD_SPI 拉成 1.8 V 并导致 Flash 无法工作。
+  "GPIO45":
+    gpio_num: 45
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: true, boot_function: "vdd_spi_voltage_select", default_pull: "PULLDOWN", severity: "P0", rule_id: "ESP32S3_STRAPPING_PIN"}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "Strapping 脚：复位瞬间电平决定 VDD_SPI 电压（0 = 3.3 V，1 = 1.8 V）。工程上必须能安全**迁出**。"
+
+  # [DS] §2.4 Strapping 表 + §2.2：GPIO46 仅输入、无内部上/下拉，复位时与 GPIO0
+  # 共同决定启动模式，并控制 ROM 消息打印；模组上由外部下拉保证默认电平。
+  "GPIO46":
+    gpio_num: 46
+    available: true
+    directions: ["INPUT"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: false
+    internal_pulldown: false
+    reserved_for: null
+    strapping: {is_strapping: true, boot_function: "boot_mode_and_rom_message", default_pull: "PULLDOWN", severity: "P0", rule_id: "ESP32S3_STRAPPING_PIN"}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: false}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: false
+    notes: "仅输入脚（无输出驱动、无内部上/下拉，模组级外部下拉）；同时是 Strapping 脚，兼作 ROM 消息打印控制。"
+
+  "GPIO47":
+    gpio_num: 47
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "WROOM-1 系列已引出；若模组使用 Octal Flash/PSRAM（WROOM-2 等）需按该模组 datasheet 复核。"
+
+  "GPIO48":
+    gpio_num: 48
+    available: true
+    directions: ["INPUT", "OUTPUT", "BIDIR"]
+    voltage_domain: "VDD3P3_CPU"
+    internal_pullup: true
+    internal_pulldown: true
+    reserved_for: null
+    strapping: {is_strapping: false, boot_function: null, default_pull: null, severity: null, rule_id: null}
+    adc: {unit: null, channel: null, wifi_conflict: false}
+    peripheral_matrix:
+      gpio_matrix_routable: {i2c: true, spi: true, uart: true, pwm: true}
+      dedicated_functions: []
+      rtc_gpio: false
+    safe_candidate: true
+    notes: "WROOM-1 系列已引出；ESP32-S3-DevKitC-1 等开发板常把板载 WS2812 接在本脚，迁入前先看板级。"
+# ============================== 引脚矩阵结束 ==================================
+
+# -----------------------------------------------------------------------------
+# 跨引脚/外设级确定性规则（§4.3）。priority 越小越优先，固定为契约表规定的值，
+# Schema 对 11 条标准 rule_id 的 priority/severity/guardrail_action/scope_target/
+# category 做 const 校验，防止下游静默漂移。
+# message_template 占位符约定：{mcu_pin} {role} {bus} {net} {signal_id} {boot_function}
+# 由约束引擎按同名上下文注入（与 docs/INTERFACES.md §2.1 findings[].message 对齐）。
+# -----------------------------------------------------------------------------
+rules:
+  # 1. 契约锁定脚：触发源来自 pin_contract.yaml 的 locked_pins / signal.constraints.locked，
+  #    因此在 PinSpec 条件键中没有对应字段，condition 为空对象（表示「由契约数据触发」）。
+  - rule_id: "ESP32S3_LOCKED_PIN"
+    category: "LOCKED_PIN_VIOLATION"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "from_pin_and_net"
+    priority: 10
+    condition: {}
+    message_template: "引脚 {mcu_pin} 属于锁定脚（pin_contract.locked_pins 或 signal.constraints.locked），既禁止将 {signal_id} 迁出，也禁止其他信号迁入。"
+    datasheet_section: "项目级契约（docs/INTERFACES.md §3.1 locked_pins / §4.3 规则 1；对应 AGENTS.md §4.2.3 零写入红线）"
+
+  # 2. 电源/地网络保护（与上方 power_ground_nets.protected_patterns 同源）。
+  - rule_id: "ESP32S3_POWER_GROUND_LOCKED"
+    category: "POWER_NET_VIOLATION"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "from_pin_and_net"
+    priority: 20
+    condition:
+      net_regex: '^(GND|AGND|DGND|PGND|3V3|3\.3V|5V|VBUS|VCC|VDD|VBAT|VDD_SPI|3V3_[A-Z0-9]+|VDD_[A-Z0-9]+)$'
+    message_template: "网络 {net} 属于电源/地保护网络（pin_contract.power_nets 与约束库取并集），既禁止迁出该网络上的 {signal_id}，也禁止将其他信号迁入。"
+    datasheet_section: "项目级契约（docs/INTERFACES.md §4.1 power_ground_nets / §4.3 规则 2；ESP32-S3 Series Datasheet 电源引脚章节给出 VDD3P3/VDD_SPI 域定义）"
+
+  # 3. 不存在的引脚（GPIO22~GPIO25）。⚠ 契约 §2.1 的 findings.category 枚举没有
+  #    「PIN_UNAVAILABLE」，本规则暂用最近的 LOCKED_PIN_VIOLATION，已在 T1.2 PR
+  #    中提请回填 category 枚举（不改契约、不越权改 docs/）。
+  - rule_id: "ESP32S3_PIN_UNAVAILABLE"
+    category: "LOCKED_PIN_VIOLATION"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    priority: 30
+    condition:
+      pin_available: false
+    message_template: "引脚 {mcu_pin} 在 ESP32-S3 上不存在或未引出（如 GPIO22~GPIO25），不能作为迁入目标。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（Table 2-1：无 GPIO22~GPIO25 引脚）"
+
+  # 4. SPI0/1 Flash 固定总线（GPIO26~GPIO32）。
+  - rule_id: "ESP32S3_SPI_FLASH_RESERVED"
+    category: "FLASH_PSRAM_RESERVED"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    priority: 40
+    condition:
+      reserved_for: ["SPI_FLASH"]
+    message_template: "引脚 {mcu_pin} 被 SPI0/1 Flash 总线占用（SPICS1/SPIHD/SPIWP/SPICS0/SPICLK/SPIQ/SPID），禁止迁入；改作他用会导致固件无法启动。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO26~GPIO32）+ ESP32-S3 TRM「IO_MUX and GPIO Matrix」SPI0/1 固定功能"
+
+  # 5. Octal PSRAM 占用（GPIO33~GPIO37）：ESP32-S3 **芯片级**没有该占用
+  #    （四线 Flash 模组上 GPIO33~GPIO37 是普通可用脚），因此规则 5 只存在于
+  #    Octal PSRAM 变体 esp32_s3_n16r8.yaml —— 该 profile extends 本文件后追加。
+
+  # 6. 仅输入脚承接输出/双向角色（GPIO46）。
+  - rule_id: "ESP32S3_INPUT_ONLY_AS_OUTPUT"
+    category: "INPUT_ONLY_OUTPUT"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    priority: 60
+    condition:
+      require_direction_missing: true
+    message_template: "引脚 {mcu_pin} 为仅输入脚，无法承接 {bus}.{role} 所需的输出或双向驱动。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO46 仅输入、无内部上/下拉）"
+
+  # 7. Strapping 脚迁入拦截（GPIO0/3/45/46）。not_exempt_by 允许
+  #    signal.constraints.allow_strapping == true 的显式豁免。
+  - rule_id: "ESP32S3_STRAPPING_PIN"
+    category: "STRAPPING_PIN"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    priority: 70
+    condition:
+      is_strapping: true
+      not_exempt_by: "allow_strapping"
+    message_template: "引脚 {mcu_pin} 为 Strapping 脚（{boot_function}）：迁入会在复位瞬间改变启动模式 / JTAG 信号源 / VDD_SPI 电压 / ROM 消息打印，禁止直接迁入。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.4 Strapping Pins（GPIO0 启动模式、GPIO3 JTAG 信号源、GPIO45 VDD_SPI 电压、GPIO46 启动模式与 ROM 消息）"
+
+  # 8. ADC2 与 Wi-Fi 互斥（GPIO11~GPIO20）。
+  - rule_id: "ESP32S3_ADC2_WIFI_CONFLICT"
+    category: "ADC2_WIFI_CONFLICT"
+    severity: "P0"
+    guardrail_action: "BLOCK"
+    scope_target: "target_pin_only"
+    priority: 80
+    condition:
+      requires_wifi: true
+      adc_unit: "ADC2"
+      adc_required: true
+    message_template: "引脚 {mcu_pin} 属于 ADC2，而 baseline.mcu.wifi_enabled == true 时 ADC2 由 Wi-Fi 射频占用，不能用作模拟采样。"
+    datasheet_section: "ESP-IDF v5.x 编程指南「ADC oneshot/continuous」Wi-Fi 与 ADC2 互斥说明 + ESP32-S3 Series Datasheet ADC 章节（ADC2_CH0~CH9 = GPIO11~GPIO20）"
+
+  # 9. USB-Serial/JTAG（GPIO19/GPIO20）：P1 需显式确认，不硬拦（板子可能用外部 USB-UART）。
+  - rule_id: "ESP32S3_USB_JTAG_CONFLICT"
+    category: "USB_JTAG_CONFLICT"
+    severity: "P1"
+    guardrail_action: "CLARIFY"
+    scope_target: "target_pin_only"
+    priority: 90
+    condition:
+      pins: ["GPIO19", "GPIO20"]
+    message_template: "引脚 {mcu_pin} 是 USB-Serial/JTAG 的 USB_D-/USB_D+：迁入后内置下载与调试通道失效，需显式确认（若已在 locked_pins 中则由规则 1 直接 BLOCK）。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（GPIO19 = USB_D-，GPIO20 = USB_D+）+ ESP32-S3 TRM「USB Serial/JTAG Controller」"
+
+  # 10. UART 拓扑错接（TX-TX / RX-RX）：审计拓扑，不涉及迁入迁出。
+  - rule_id: "BUS_UART_TX_TX_SWAP"
+    category: "BUS_TOPOLOGY"
+    severity: "P0"
+    guardrail_action: "WARN"
+    scope_target: "audit_topology"
+    priority: 100
+    condition:
+      bus_in: ["UART0", "UART1", "UART2"]
+      role_in: ["TX", "RX"]
+    message_template: "UART 总线 {bus} 上信号 {signal_id} 出现 TX-TX / RX-RX 同名对接，应按 TX→RX 交叉连接。"
+    datasheet_section: "ESP32-S3 Series Datasheet §2.2 Pin Definitions（U0TXD/U0RXD、U1TXD/U1RXD 方向）+ 项目总线拓扑约定（docs/INTERFACES.md §4.3 规则 10）"
+
+  # 11. I2C 缺上拉（开漏总线必须外部上拉）。
+  - rule_id: "BUS_I2C_MISSING_PULLUP"
+    category: "BUS_TOPOLOGY"
+    severity: "P1"
+    guardrail_action: "WARN"
+    scope_target: "audit_topology"
+    priority: 110
+    condition:
+      bus_in: ["I2C0", "I2C1"]
+      role_in: ["SDA", "SCL"]
+    message_template: "I2C 总线 {bus} 的 {role}（信号 {signal_id}）未检出上拉电阻，开漏总线将无法拉高；请补 4.7k~10k 上拉或启用内部上拉。"
+    datasheet_section: "NXP I2C-bus Specification UM10204 §3.1.1（开漏与上拉要求）+ ESP32-S3 Series Datasheet §2.2（GPIO 内部上拉能力）"

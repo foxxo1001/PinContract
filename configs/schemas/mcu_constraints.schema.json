@@ -1,0 +1,1751 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/foxxo1001/PinContract/blob/main/configs/schemas/mcu_constraints.schema.json",
+  "title": "PinContract MCU Constraints Profile Schema (v1.0)",
+  "description": "configs/mcu/<profile>.yaml 的字段级契约，逐字段落地 docs/INTERFACES.md §4：顶层结构（§4.1）、PinSpec 结构化复用矩阵（§4.2）、extends 继承合并语义（§4.2）、AuditRuleSpec 条件键与固定评估优先级（§4.3）。CI 的 yaml-schema 岗位对本文件做真实字段级校验，禁止 version-only 放行。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "profile",
+    "family",
+    "datasheet_ref",
+    "power_ground_nets",
+    "default_locked_pins",
+    "pins",
+    "rules"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0",
+      "description": "Schema 版本，必须是字符串 \"1.0\"（YAML 写 version: 9 会被本约束与 CI 前置硬校验双重拦截）。"
+    },
+    "profile": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "description": "唯一 profile ID，必须与文件名（不含扩展名）一致。"
+    },
+    "family": {
+      "const": "ESP32-S3"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "description": "父 profile 名称。合并语义：pins.<GPIOx> 按键深合并；gpio_matrix_routable 按外设键覆盖；dedicated_functions 按 (peripheral, role) 复合键合并；rules 按 rule_id 合并；default_locked_pins 按 mcu_pin 合并；power_ground_nets.protected_patterns 取并集。"
+    },
+    "datasheet_ref": {
+      "$ref": "#/$defs/datasheet_ref"
+    },
+    "power_ground_nets": {
+      "$ref": "#/$defs/power_ground_nets"
+    },
+    "default_locked_pins": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/locked_pin_rule"
+      },
+      "description": "芯片级默认锁定脚（与 pin_contract.locked_pins 取并集参与护栏判定）。"
+    },
+    "pins": {
+      "type": "object",
+      "description": "结构化复用矩阵与单脚能力表，Key 为 GPIO0..GPIO48。",
+      "propertyNames": {
+        "pattern": "^GPIO([0-9]|[1-3][0-9]|4[0-8])$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/pin_spec"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/audit_rule_spec"
+      },
+      "description": "跨引脚/外设级确定性规则清单（§4.3）。"
+    }
+  },
+  "allOf": [
+    {
+      "description": "根 profile（extends 缺省或为 null）必须给出完整 GPIO0..GPIO48 矩阵，避免漏脚导致静默放行。",
+      "if": {
+        "properties": {
+          "extends": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pins": {
+            "required": [
+              "GPIO0",
+              "GPIO1",
+              "GPIO2",
+              "GPIO3",
+              "GPIO4",
+              "GPIO5",
+              "GPIO6",
+              "GPIO7",
+              "GPIO8",
+              "GPIO9",
+              "GPIO10",
+              "GPIO11",
+              "GPIO12",
+              "GPIO13",
+              "GPIO14",
+              "GPIO15",
+              "GPIO16",
+              "GPIO17",
+              "GPIO18",
+              "GPIO19",
+              "GPIO20",
+              "GPIO21",
+              "GPIO22",
+              "GPIO23",
+              "GPIO24",
+              "GPIO25",
+              "GPIO26",
+              "GPIO27",
+              "GPIO28",
+              "GPIO29",
+              "GPIO30",
+              "GPIO31",
+              "GPIO32",
+              "GPIO33",
+              "GPIO34",
+              "GPIO35",
+              "GPIO36",
+              "GPIO37",
+              "GPIO38",
+              "GPIO39",
+              "GPIO40",
+              "GPIO41",
+              "GPIO42",
+              "GPIO43",
+              "GPIO44",
+              "GPIO45",
+              "GPIO46",
+              "GPIO47",
+              "GPIO48"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "finding_category": {
+      "type": "string",
+      "description": "与 docs/INTERFACES.md §2.1 findings[].category 同一枚举，保证约束库产出的 Finding 可直接进入 audit 输出。",
+      "enum": [
+        "SYNC_DRIFT",
+        "THREE_WAY_CONFLICT",
+        "STRAPPING_PIN",
+        "FLASH_PSRAM_RESERVED",
+        "USB_JTAG_CONFLICT",
+        "ADC2_WIFI_CONFLICT",
+        "INPUT_ONLY_OUTPUT",
+        "BUS_TOPOLOGY",
+        "LOCKED_PIN_VIOLATION",
+        "POWER_NET_VIOLATION",
+        "ORPHAN_SIGNAL"
+      ]
+    },
+    "datasheet_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "document",
+        "version",
+        "url"
+      ],
+      "properties": {
+        "document": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://\\S+$"
+        }
+      }
+    },
+    "power_ground_nets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "severity",
+        "protected_patterns"
+      ],
+      "properties": {
+        "rule_id": {
+          "const": "ESP32S3_POWER_GROUND_LOCKED"
+        },
+        "severity": {
+          "const": "P0"
+        },
+        "protected_patterns": {
+          "type": "array",
+          "minItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "电源/地网络名正则集合（匹配网络名时统一按不区分大小写处理，与 §4.3 net_regex 一致）。",
+          "allOf": [
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "GND"
+              },
+              "description": "至少覆盖 GND/AGND/DGND"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "3V3"
+              },
+              "description": "至少覆盖 3V3"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "3.*3V"
+              },
+              "description": "至少覆盖 3.3V（形如 ^3\\.3V$ 的正则文本亦命中）"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "5V"
+              },
+              "description": "至少覆盖 5V"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "VBUS"
+              },
+              "description": "至少覆盖 VBUS"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "VCC"
+              },
+              "description": "至少覆盖 VCC"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "VDD"
+              },
+              "description": "至少覆盖 VDD"
+            },
+            {
+              "contains": {
+                "type": "string",
+                "pattern": "VBAT"
+              },
+              "description": "至少覆盖 VBAT"
+            }
+          ]
+        }
+      }
+    },
+    "locked_pin_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mcu_pin",
+        "category",
+        "rule_id",
+        "severity",
+        "guardrail_action",
+        "scope_target",
+        "overridable",
+        "reason",
+        "datasheet_section"
+      ],
+      "properties": {
+        "mcu_pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]+$"
+        },
+        "category": {
+          "$ref": "#/$defs/finding_category"
+        },
+        "rule_id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "severity": {
+          "enum": [
+            "P0",
+            "P1"
+          ]
+        },
+        "guardrail_action": {
+          "enum": [
+            "BLOCK",
+            "WARN",
+            "CLARIFY"
+          ]
+        },
+        "scope_target": {
+          "enum": [
+            "from_pin_and_net",
+            "target_pin_only"
+          ],
+          "description": "§4.3：from_pin_and_net 迁出与迁入双端拦截；target_pin_only 只拦迁入（锁定脚绝不可用 from_pin_and_net，否则合法迁出会被误拦）。"
+        },
+        "overridable": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "datasheet_section": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "gpio_matrix_routable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "i2c",
+        "spi",
+        "uart",
+        "pwm"
+      ],
+      "description": "可经 GPIO 交换矩阵路由的外设族；未列出的外设族默认判定为不可路由（false）。",
+      "properties": {
+        "i2c": {
+          "type": "boolean"
+        },
+        "spi": {
+          "type": "boolean"
+        },
+        "uart": {
+          "type": "boolean"
+        },
+        "pwm": {
+          "type": "boolean"
+        }
+      }
+    },
+    "dedicated_function": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "peripheral",
+        "role",
+        "routing"
+      ],
+      "properties": {
+        "peripheral": {
+          "enum": [
+            "SPI2",
+            "SPI3",
+            "UART0",
+            "UART1",
+            "UART2",
+            "USB_JTAG",
+            "JTAG",
+            "XTAL",
+            "SPI0_1_FLASH",
+            "OCTAL_PSRAM"
+          ]
+        },
+        "role": {
+          "enum": [
+            "MISO",
+            "MOSI",
+            "SCLK",
+            "CS",
+            "TX",
+            "RX",
+            "D-",
+            "D+",
+            "MTMS",
+            "MTDI",
+            "MTCK",
+            "MTDO",
+            "XTAL_32K_P",
+            "XTAL_32K_N",
+            "FLASH_BUS",
+            "PSRAM_BUS"
+          ]
+        },
+        "routing": {
+          "enum": [
+            "IO_MUX_DIRECT",
+            "FIXED_ONLY"
+          ],
+          "description": "IO_MUX_DIRECT：IO_MUX 直连功能（矩阵路由脚之外的优先选择）；FIXED_ONLY：固定占用，禁止改作他用。"
+        },
+        "priority_note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "peripheral"
+            ],
+            "properties": {
+              "peripheral": {
+                "enum": [
+                  "SPI0_1_FLASH",
+                  "OCTAL_PSRAM"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "routing": {
+                "const": "FIXED_ONLY"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "peripheral"
+            ],
+            "properties": {
+              "peripheral": {
+                "const": "SPI0_1_FLASH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "FLASH_BUS"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "peripheral"
+            ],
+            "properties": {
+              "peripheral": {
+                "const": "OCTAL_PSRAM"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "PSRAM_BUS"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "peripheral"
+            ],
+            "properties": {
+              "peripheral": {
+                "const": "USB_JTAG"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "D-",
+                  "D+"
+                ]
+              },
+              "routing": {
+                "const": "IO_MUX_DIRECT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "peripheral"
+            ],
+            "properties": {
+              "peripheral": {
+                "const": "JTAG"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "MTMS",
+                  "MTDI",
+                  "MTCK",
+                  "MTDO"
+                ]
+              },
+              "routing": {
+                "const": "IO_MUX_DIRECT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "peripheral"
+            ],
+            "properties": {
+              "peripheral": {
+                "const": "XTAL"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "XTAL_32K_P",
+                  "XTAL_32K_N"
+                ]
+              },
+              "routing": {
+                "const": "IO_MUX_DIRECT"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "peripheral_matrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gpio_matrix_routable",
+        "dedicated_functions",
+        "rtc_gpio"
+      ],
+      "properties": {
+        "gpio_matrix_routable": {
+          "$ref": "#/$defs/gpio_matrix_routable"
+        },
+        "dedicated_functions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/dedicated_function"
+          }
+        },
+        "rtc_gpio": {
+          "type": "boolean",
+          "description": "是否属于 RTC/LP GPIO（ESP32-S3 为 GPIO0~GPIO21）。"
+        }
+      }
+    },
+    "strapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "is_strapping",
+        "boot_function",
+        "default_pull",
+        "severity",
+        "rule_id"
+      ],
+      "properties": {
+        "is_strapping": {
+          "type": "boolean"
+        },
+        "boot_function": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Strapping 功能键（启动模式 / JTAG 信号源 / VDD_SPI 电压 / ROM 消息打印）。"
+        },
+        "default_pull": {
+          "enum": [
+            "PULLUP",
+            "PULLDOWN",
+            "FLOATING",
+            null
+          ],
+          "description": "芯片或模组在复位瞬间施加的默认上/下拉。"
+        },
+        "severity": {
+          "enum": [
+            "P0",
+            "P1",
+            null
+          ]
+        },
+        "rule_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        }
+      }
+    },
+    "adc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "channel",
+        "wifi_conflict"
+      ],
+      "properties": {
+        "unit": {
+          "enum": [
+            "ADC1",
+            "ADC2",
+            null
+          ]
+        },
+        "channel": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9
+        },
+        "wifi_conflict": {
+          "type": "boolean"
+        }
+      }
+    },
+    "pin_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gpio_num",
+        "available",
+        "directions",
+        "voltage_domain",
+        "internal_pullup",
+        "internal_pulldown",
+        "reserved_for",
+        "strapping",
+        "adc",
+        "peripheral_matrix",
+        "safe_candidate"
+      ],
+      "properties": {
+        "gpio_num": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 48
+        },
+        "available": {
+          "type": "boolean",
+          "description": "芯片/模组实际可用且引出。"
+        },
+        "directions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "INPUT",
+              "OUTPUT",
+              "BIDIR"
+            ]
+          },
+          "description": "仅输入脚填 [\"INPUT\"]；不存在的脚填空数组（并由 available=false 约束）。"
+        },
+        "voltage_domain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "internal_pullup": {
+          "type": "boolean"
+        },
+        "internal_pulldown": {
+          "type": "boolean"
+        },
+        "reserved_for": {
+          "enum": [
+            "SPI_FLASH",
+            "OCTAL_PSRAM",
+            "USB_JTAG",
+            "XTAL",
+            "NOT_PRESENT",
+            null
+          ]
+        },
+        "strapping": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "is_strapping",
+            "boot_function",
+            "default_pull",
+            "severity",
+            "rule_id"
+          ],
+          "properties": {
+            "is_strapping": {
+              "type": "boolean"
+            },
+            "boot_function": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "description": "Strapping 功能键（启动模式 / JTAG 信号源 / VDD_SPI 电压 / ROM 消息打印）。"
+            },
+            "default_pull": {
+              "enum": [
+                "PULLUP",
+                "PULLDOWN",
+                "FLOATING",
+                null
+              ],
+              "description": "芯片或模组在复位瞬间施加的默认上/下拉。"
+            },
+            "severity": {
+              "enum": [
+                "P0",
+                "P1",
+                null
+              ]
+            },
+            "rule_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            }
+          }
+        },
+        "adc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "unit",
+            "channel",
+            "wifi_conflict"
+          ],
+          "properties": {
+            "unit": {
+              "enum": [
+                "ADC1",
+                "ADC2",
+                null
+              ]
+            },
+            "channel": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 9
+            },
+            "wifi_conflict": {
+              "type": "boolean"
+            }
+          }
+        },
+        "peripheral_matrix": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gpio_matrix_routable",
+            "dedicated_functions",
+            "rtc_gpio"
+          ],
+          "properties": {
+            "gpio_matrix_routable": {
+              "$ref": "#/$defs/gpio_matrix_routable"
+            },
+            "dedicated_functions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/dedicated_function"
+              }
+            },
+            "rtc_gpio": {
+              "type": "boolean",
+              "description": "是否属于 RTC/LP GPIO（ESP32-S3 为 GPIO0~GPIO21）。"
+            }
+          }
+        },
+        "safe_candidate": {
+          "type": "boolean",
+          "description": "remap --target-pin auto 是否允许优先推荐；Strapping / Flash / PSRAM / USB JTAG / 不可用脚必须为 false。"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "available"
+            ],
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directions": {
+                "minItems": 1
+              },
+              "reserved_for": {
+                "not": {
+                  "const": "NOT_PRESENT"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "available"
+            ],
+            "properties": {
+              "available": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directions": {
+                "maxItems": 0
+              },
+              "reserved_for": {
+                "const": "NOT_PRESENT"
+              },
+              "safe_candidate": {
+                "const": false
+              },
+              "internal_pullup": {
+                "const": false
+              },
+              "internal_pulldown": {
+                "const": false
+              },
+              "peripheral_matrix": {
+                "properties": {
+                  "dedicated_functions": {
+                    "maxItems": 0
+                  },
+                  "rtc_gpio": {
+                    "const": false
+                  }
+                },
+                "allOf": [
+                  {
+                    "properties": {
+                      "gpio_matrix_routable": {
+                        "properties": {
+                          "i2c": {
+                            "const": false
+                          },
+                          "spi": {
+                            "const": false
+                          },
+                          "uart": {
+                            "const": false
+                          },
+                          "pwm": {
+                            "const": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "strapping": {
+                "properties": {
+                  "is_strapping": {
+                    "const": false
+                  },
+                  "boot_function": {
+                    "type": "null"
+                  },
+                  "default_pull": {
+                    "type": "null"
+                  },
+                  "severity": {
+                    "type": "null"
+                  },
+                  "rule_id": {
+                    "type": "null"
+                  }
+                }
+              },
+              "adc": {
+                "properties": {
+                  "unit": {
+                    "type": "null"
+                  },
+                  "channel": {
+                    "type": "null"
+                  },
+                  "wifi_conflict": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reserved_for": {
+                "enum": [
+                  "SPI_FLASH",
+                  "OCTAL_PSRAM",
+                  "USB_JTAG",
+                  "XTAL",
+                  "NOT_PRESENT"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "safe_candidate": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reserved_for": {
+                "enum": [
+                  "SPI_FLASH",
+                  "OCTAL_PSRAM",
+                  "NOT_PRESENT"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "peripheral_matrix": {
+                "allOf": [
+                  {
+                    "properties": {
+                      "gpio_matrix_routable": {
+                        "properties": {
+                          "i2c": {
+                            "const": false
+                          },
+                          "spi": {
+                            "const": false
+                          },
+                          "uart": {
+                            "const": false
+                          },
+                          "pwm": {
+                            "const": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "strapping": {
+                "properties": {
+                  "is_strapping": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "safe_candidate": {
+                "const": false
+              },
+              "strapping": {
+                "properties": {
+                  "boot_function": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "default_pull": {
+                    "enum": [
+                      "PULLUP",
+                      "PULLDOWN",
+                      "FLOATING"
+                    ]
+                  },
+                  "severity": {
+                    "enum": [
+                      "P0",
+                      "P1"
+                    ]
+                  },
+                  "rule_id": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "strapping": {
+                "properties": {
+                  "is_strapping": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "strapping": {
+                "properties": {
+                  "boot_function": {
+                    "type": "null"
+                  },
+                  "default_pull": {
+                    "type": "null"
+                  },
+                  "severity": {
+                    "type": "null"
+                  },
+                  "rule_id": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adc": {
+                "properties": {
+                  "unit": {
+                    "const": "ADC1"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adc": {
+                "properties": {
+                  "channel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9
+                  },
+                  "wifi_conflict": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adc": {
+                "properties": {
+                  "unit": {
+                    "const": "ADC2"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adc": {
+                "properties": {
+                  "channel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9
+                  },
+                  "wifi_conflict": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adc": {
+                "properties": {
+                  "unit": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "adc": {
+                "properties": {
+                  "channel": {
+                    "type": "null"
+                  },
+                  "wifi_conflict": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "description": "输出能力校验：既无 OUTPUT 也无 BIDIR 的脚（仅输入脚）不得声明可路由 PWM。",
+          "if": {
+            "properties": {
+              "directions": {
+                "allOf": [
+                  {
+                    "not": {
+                      "contains": {
+                        "const": "OUTPUT"
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "contains": {
+                        "const": "BIDIR"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "peripheral_matrix": {
+                "properties": {
+                  "gpio_matrix_routable": {
+                    "properties": {
+                      "pwm": {
+                        "const": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "rule_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "所有提供的非空键按逻辑 AND 组合，数组值按成员包含（IN）匹配；空对象 {} 表示触发源来自 pin_contract 数据（locked_pins / signal.constraints.locked）而非 PinSpec 字段。",
+      "properties": {
+        "pins": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^GPIO[0-9]+$"
+          }
+        },
+        "reserved_for": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "SPI_FLASH",
+              "OCTAL_PSRAM",
+              "USB_JTAG",
+              "XTAL",
+              "NOT_PRESENT"
+            ]
+          }
+        },
+        "is_strapping": {
+          "type": "boolean"
+        },
+        "pin_available": {
+          "type": "boolean"
+        },
+        "require_direction_missing": {
+          "type": "boolean"
+        },
+        "requires_wifi": {
+          "type": "boolean"
+        },
+        "adc_unit": {
+          "enum": [
+            "ADC1",
+            "ADC2"
+          ]
+        },
+        "adc_required": {
+          "type": "boolean"
+        },
+        "bus_in": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "GPIO",
+              "I2C0",
+              "I2C1",
+              "SPI2",
+              "SPI3",
+              "UART0",
+              "UART1",
+              "UART2",
+              "PWM",
+              "ADC"
+            ]
+          }
+        },
+        "role_in": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "INPUT",
+              "OUTPUT",
+              "BIDIR",
+              "SDA",
+              "SCL",
+              "TX",
+              "RX",
+              "MOSI",
+              "MISO",
+              "SCLK",
+              "CS",
+              "ADC_IN",
+              "PWM_OUT"
+            ]
+          }
+        },
+        "net_regex": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_exempt_by": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      }
+    },
+    "audit_rule_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "category",
+        "severity",
+        "guardrail_action",
+        "scope_target",
+        "priority",
+        "condition",
+        "message_template",
+        "datasheet_section"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "category": {
+          "$ref": "#/$defs/finding_category"
+        },
+        "severity": {
+          "enum": [
+            "P0",
+            "P1",
+            "P2"
+          ]
+        },
+        "guardrail_action": {
+          "enum": [
+            "BLOCK",
+            "WARN",
+            "CLARIFY"
+          ]
+        },
+        "scope_target": {
+          "enum": [
+            "from_pin_and_net",
+            "target_pin_only",
+            "audit_topology"
+          ],
+          "description": "§4.3 作用端：from_pin_and_net（迁出+迁入双端）/ target_pin_only（仅迁入）/ audit_topology（总线拓扑审计，无引脚迁出迁入语义）。"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "condition": {
+          "$ref": "#/$defs/rule_condition"
+        },
+        "message_template": {
+          "type": "string",
+          "minLength": 1
+        },
+        "datasheet_section": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_LOCKED_PIN 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_LOCKED_PIN"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 10
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "from_pin_and_net"
+              },
+              "category": {
+                "const": "LOCKED_PIN_VIOLATION"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_POWER_GROUND_LOCKED 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_POWER_GROUND_LOCKED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 20
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "from_pin_and_net"
+              },
+              "category": {
+                "const": "POWER_NET_VIOLATION"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_PIN_UNAVAILABLE 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_PIN_UNAVAILABLE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 30
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "LOCKED_PIN_VIOLATION"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_SPI_FLASH_RESERVED 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_SPI_FLASH_RESERVED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 40
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "FLASH_PSRAM_RESERVED"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_OCTAL_PSRAM_RESERVED 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_OCTAL_PSRAM_RESERVED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 50
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "FLASH_PSRAM_RESERVED"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_INPUT_ONLY_AS_OUTPUT 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_INPUT_ONLY_AS_OUTPUT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 60
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "INPUT_ONLY_OUTPUT"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_STRAPPING_PIN 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_STRAPPING_PIN"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 70
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "STRAPPING_PIN"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_ADC2_WIFI_CONFLICT 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_ADC2_WIFI_CONFLICT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 80
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "BLOCK"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "ADC2_WIFI_CONFLICT"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：ESP32S3_USB_JTAG_CONFLICT 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_USB_JTAG_CONFLICT"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 90
+              },
+              "severity": {
+                "const": "P1"
+              },
+              "guardrail_action": {
+                "const": "CLARIFY"
+              },
+              "scope_target": {
+                "const": "target_pin_only"
+              },
+              "category": {
+                "const": "USB_JTAG_CONFLICT"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：BUS_UART_TX_TX_SWAP 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "BUS_UART_TX_TX_SWAP"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 100
+              },
+              "severity": {
+                "const": "P0"
+              },
+              "guardrail_action": {
+                "const": "WARN"
+              },
+              "scope_target": {
+                "const": "audit_topology"
+              },
+              "category": {
+                "const": "BUS_TOPOLOGY"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3 固定评估优先级表：BUS_I2C_MISSING_PULLUP 的 priority/severity/guardrail_action/scope_target/category 不得漂移。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "BUS_I2C_MISSING_PULLUP"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "priority": {
+                "const": 110
+              },
+              "severity": {
+                "const": "P1"
+              },
+              "guardrail_action": {
+                "const": "WARN"
+              },
+              "scope_target": {
+                "const": "audit_topology"
+              },
+              "category": {
+                "const": "BUS_TOPOLOGY"
+              }
+            }
+          }
+        },
+        {
+          "description": "§4.3：Strapping 规则必须声明 not_exempt_by: allow_strapping，使 signal.constraints.allow_strapping == true 时不被误拦。",
+          "if": {
+            "required": [
+              "rule_id"
+            ],
+            "properties": {
+              "rule_id": {
+                "const": "ESP32S3_STRAPPING_PIN"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "condition": {
+                "required": [
+                  "is_strapping",
+                  "not_exempt_by"
+                ],
+                "properties": {
+                  "is_strapping": {
+                    "const": true
+                  },
+                  "not_exempt_by": {
+                    "const": "allow_strapping"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
