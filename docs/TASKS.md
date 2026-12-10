@@ -2,6 +2,8 @@
 
 > **文档状态**：v2.0（按 [PRD.md](./PRD.md) v2.0「agent skill 为主体」形态重排；契约以 [INTERFACES.md](./INTERFACES.md) v1.2 与 [SKILL_SPEC.md](./SKILL_SPEC.md) v1.0 为准；实时维护进度）  
 > **规则**：严禁未实测先勾 `[x]`；每项任务完成时须附可复现证据（命令、日志、哈希或测试输出）。  
+> **v2.0 审查修订（[PR #6 review 6278214709](https://github.com/foxxo1001/PinContract/pull/6#pullrequestreview-6278214709)）**：T1.3 补 `init` 新建"原子 rename + 失败清理"验收（`Exit 1 cleanup_verified` / `Exit 7 EXTRA_RESIDUAL_FILE`）；T1.5 要求 R1–R5 与 SKILL_SPEC §2.8 逐字一致；T1.6 的 `--help` 例外限定默认/JSON 调用；§0.2 新增第 4 项五处同义核对。
+
 > **v1.0 → v2.0 变更**：删除「AI Agent 编排层（`src/agent/`）」相关任务；原 P1「轻量 SKILL.md 封装」升级为 P0 主体（T1.5）；Phase 1 改为约束库数据 / 解析器+基线 / EDA 桥接+回滚 / Skill 骨架四条无依赖车道第一天并行；Phase 4 的"模型跑测"改为"宿主跑测"；新增 §0.1 分工原则与 T5.0 文档同步任务。
 
 ---
@@ -36,6 +38,8 @@ grep -rn --include=*.md -E "\-\-apply --confirm|\-\-plan-id|\-\-resolve|\-\-head
 # 2) Markdown 相对链接零断链（含锚点）
 python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人工 grep 核对
 # 3) 退出码表三处同源：INTERFACES §1.2 / SKILL_SPEC §3.3 / SKILL_SPEC §4.0 总表
+# 4) 写入/快照/零写入表述五处同义：SKILL_SPEC §2.8 R1–R5 ↔ INTERFACES §1.2 "允许写入条件" & §2.5 两型摘要 ↔ PRD §1 & §9.2 ↔ ARCHITECTURE §1 ↔ 本文 T1.3/T1.5
+#    （init 新建 = 唯一不经 --apply --confirm 的写入；零写入断言按 file_hashes_after 类型分 Raw/Post 两式）
 ```
 
 ---
@@ -117,7 +121,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
 - [ ] **T1.3** 实现 `.eprj3`/`.enet` 网表解析器、`board_pins.h` 宏解析器与 `pin_contract.yaml` 基线初始化（`pincontract init`）
   - 依赖：T1.1（或 Phase 0 真实 `.enet` 样本）
   - 产出：`src/tools/netlist/`、`src/tools/firmware/parser.py`、`src/tools/contract/`、`src/cli/init.py`、`configs/schemas/pin_contract.schema.json`（`pin_contract.yaml` v1.0 字段级 Schema，自 T1.2 并入）
-  - 验收证据：能从样板自动生成符合 `docs/INTERFACES.md` §3 的 `pin_contract.yaml`（含规范化 SHA-256 哈希与时间戳）；`init` 的 stdout JSON 与退出码严格匹配 INTERFACES §2.5（新建 `Exit 0 applied`、已存在 `Exit 10 CONTRACT_ALREADY_EXISTS`、裸目录 `Exit 10 INVALID_EPRJ3_ENTRY_PATH`）；CI `yaml-schema` 对 `examples/**/pin_contract*.yaml` 做真实字段级校验（反例 `version: 9` 被拦）；单元测试全绿。
+  - 验收证据：能从样板自动生成符合 `docs/INTERFACES.md` §3 的 `pin_contract.yaml`（含规范化 SHA-256 哈希与时间戳）；`init` 的 stdout JSON 与退出码严格匹配 INTERFACES §2.5（新建 `Exit 0 applied`、已存在 `Exit 10 CONTRACT_ALREADY_EXISTS`、裸目录 `Exit 10 INVALID_EPRJ3_ENTRY_PATH`）；新建写入走临时文件 + 同目录原子 rename，故障注入证明：写盘失败 → 删除临时文件、目标不存在、`Exit 1` + `error.details.cleanup_verified == true` + `file_hashes_after.contract_sha256 == null`；清理失败 → `Exit 7` + `integrity_anomalies[].state == "EXTRA_RESIDUAL_FILE"`；新建模式不建快照、不返回 `Exit 6`（INTERFACES §2.5）；CI `yaml-schema` 对 `examples/**/pin_contract*.yaml` 做真实字段级校验（反例 `version: 9` 被拦）；单元测试全绿。
 
 ### 车道 C · EDA 桥接 + 回滚（写逻辑，跨模型审）
 
@@ -136,10 +140,10 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
 - [ ] **T1.5** 按 [SKILL_SPEC.md §2](./SKILL_SPEC.md) 落地 `SKILL.md` v0 与安装脚本
   - 依赖：本 PR（SKILL_SPEC v1.0）；T5.0 中「根 `AGENTS.md` §2 目录表加入 `.agents/skills/`」须先于或随本任务合并（当前目录表未列该目录）
   - 产出：`.agents/skills/pincontract/SKILL.md`（≤ 350 行；frontmatter 仅 `name` + `description` ≤ 500 字符）、`.agents/skills/pincontract/references/`（`exit-codes.md`、`remap-plan.md`，从 SKILL_SPEC §3/§4 精简）、`scripts/install_skill.py`（`--scope user|project`、`--link`、`--brand-dirs`）
-  - 验收证据：frontmatter 经四宿主规则校验（kebab-case 名、description 计数 ≤ 500）；正文 10 节齐全且与 SKILL_SPEC §2.12 骨架一致；在主力宿主中通过冒烟 H1–H2（被发现、被触发并复述工作流）；`install_skill.py` 安装后目标目录只含 `SKILL.md` 与 `references/`。
+  - 验收证据：frontmatter 经四宿主规则校验（kebab-case 名、description 计数 ≤ 500）；正文 10 节齐全且与 SKILL_SPEC §2.12 骨架一致，S5 的 R1–R5 与 SKILL_SPEC §2.8 **逐字一致**（含 `init` 新建例外与 SKILL_SPEC §3.5 分型零写入断言）；在主力宿主中通过冒烟 H1–H2（被发现、被触发并复述工作流）；`install_skill.py` 安装后目标目录只含 `SKILL.md` 与 `references/`。
 - [ ] **T1.6** 建立 `pincontract` 统一入口骨架：stdout JSON 包络、退出码、`--help`、`unknown` 子命令、打包
   - 依赖：Gate 0
-  - 产出：`pyproject.toml`（控制台入口 `pincontract`、支持 `python -m pincontract`）、`src/cli/main.py`（包络/退出码/`--format`/全局参数/`--help` 唯一非 JSON 输出）、`tests/cli/`
+  - 产出：`pyproject.toml`（控制台入口 `pincontract`、支持 `python -m pincontract`）、`src/cli/main.py`（包络/退出码/`--format`/全局参数；`--help` 为默认/JSON 调用下唯一非 JSON 输出，显式 `--format markdown` 输出 Markdown）、`tests/cli/`
   - 验收证据：五个子命令在"未实现"状态下返回 `Exit 1 INTERNAL_ERROR` 包络而非崩溃；`pincontract foo` 返回 INTERFACES §1.3 示例 B 的 `unknown` 包络（`Exit 10 UNKNOWN_SUBCOMMAND`）；`pincontract --help` 退出码 0；单测覆盖包络字段与退出码表（0–13 含保留的 13）。
 
 ---

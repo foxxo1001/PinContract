@@ -3,7 +3,7 @@
 > **文档状态**：v1.2（Skill 形态定稿：移除自调模型编排残留、`remap` 预览改由宿主解析意图、§7 改为宿主调用边界、§5/§8 回填 Phase 0 实测；字段级 SSOT，下游实现车道唯一接口真相源，严格遵循「先契约后实现」规则）  
 > **适用范围**：CLI 子命令契约、`pin_contract.yaml` Schema、ESP32-S3 芯片约束库 YAML Schema、`lceda-pro` 4.1.126+ 桥接协议、`include/` 头文件宏规范及**宿主助手（Codex / Kimi Code / zcode / dsh）调用边界**。  
 > **变更铁律**：任何下游车道修改字段名、类型、退出码或桥接命令前，必须先更新本文档并同步评审；面向宿主的提炼视图 [SKILL_SPEC.md](./SKILL_SPEC.md) §3/§4 必须在同一 PR 内同改。  
-> **v1.1 → v1.2 变更清单**：① 删除 `audit --no-llm`（`audit` 恒为纯确定性）；② 退出码 `13` 改为**保留未用**；③ `remap` 预览模式改为**必填 `--signal`**，`--request` 降为可选原话记录（新增 `plan.request_text`，不参与 `plan_id`），`--target-pin auto` 仅由工具挑选；④ 定义 `plan.candidate_pins[]` 元素结构（同 `alternatives[]`）；⑤ 新增 `pincontract --help` 作为唯一非 JSON 输出例外；⑥ §5.2 原子脚本名对齐 Phase 0 实测、§8 回填；⑦ §7 由「AI 编排层 Tool Calling」改为「宿主调用边界」；⑧ **按 [PR #5](https://github.com/foxxo1001/PinContract/pull/5) 约束库数据对账**：§4 与 §4.3 规则 5 的 Octal PSRAM 占用脚由「GPIO35~37」回填为 **GPIO33~GPIO37**（datasheet 实际占用，为原范围的超集）；⑨ §4.3 `rules[].scope_target` 枚举补入 `audit_topology`（规则 10/11 已在用，Schema 已收录）；⑩ §4.2 补 `extends` 对 `rules` / `default_locked_pins` / `power_ground_nets.protected_patterns` 的合并语义，并注明 `replace_dedicated_functions` 为**预留键、当前 Schema 不接受**；⑪ §2.1 注明规则 3 `ESP32S3_PIN_UNAVAILABLE` 当前 `category` 落 `LOCKED_PIN_VIOLATION`（与 Schema `const` 一致，以 `rule_id` 区分；拆分 `PIN_UNAVAILABLE` 列为 TODO）。
+> **v1.1 → v1.2 变更清单**：① 删除 `audit --no-llm`（`audit` 恒为纯确定性）；② 退出码 `13` 改为**保留未用**；③ `remap` 预览模式改为**必填 `--signal`**，`--request` 降为可选原话记录（新增 `plan.request_text`，不参与 `plan_id`），`--target-pin auto` 仅由工具挑选；④ 定义 `plan.candidate_pins[]` 元素结构（同 `alternatives[]`）；⑤ 新增 `pincontract --help` 作为唯一非 JSON 输出例外；⑥ §5.2 原子脚本名对齐 Phase 0 实测、§8 回填；⑦ §7 由「AI 编排层 Tool Calling」改为「宿主调用边界」；⑧ **按 [PR #5](https://github.com/foxxo1001/PinContract/pull/5) 约束库数据对账**：§4 与 §4.3 规则 5 的 Octal PSRAM 占用脚由「GPIO35~37」回填为 **GPIO33~GPIO37**（datasheet 实际占用，为原范围的超集）；⑨ §4.3 `rules[].scope_target` 枚举补入 `audit_topology`（规则 10/11 已在用，Schema 已收录）；⑩ §4.2 补 `extends` 对 `rules` / `default_locked_pins` / `power_ground_nets.protected_patterns` 的合并语义，并注明 `replace_dedicated_functions` 为**预留键、当前 Schema 不接受**；⑪ §2.1 注明规则 3 `ESP32S3_PIN_UNAVAILABLE` 当前 `category` 落 `LOCKED_PIN_VIOLATION`（与 Schema `const` 一致，以 `rule_id` 区分；拆分 `PIN_UNAVAILABLE` 列为 TODO）；⑫ **（PR #6 审查 C1）** §2.5 为 `init` **新建**模式写清写入契约：它是唯一不经 `--apply --confirm` 的写入，无既有基线可快照（`snapshot: null`），改为临时文件 + 同目录原子 rename，失败清理后 `Exit 1`（`cleanup_verified`）、残留 `Exit 7`（`EXTRA_RESIDUAL_FILE`），不走 `Exit 6`；⑬ **（C2）** §2.5 零写入断言按 `file_hashes_after` 声明类型分两式：Raw 型（`audit`/`guardrail`）比全部 6 字段，Post 型（`sync`/`remap`/`init`）比共有 5 个度量字段并另查 `integrity_anomalies`，不得要求整体相等；⑭ **（W1）** `pincontract --help` 的"唯一非 JSON 例外"限定为默认/JSON 调用（显式 `--format markdown` 另当别论）。
 
 ---
 
@@ -25,7 +25,7 @@
   - `pin_contract.yaml` 基线文件路径；
   - `--constraints-dir`（默认 `configs/mcu/`）及 `configs/` 下配置文件。
 - **路径校验规则**。候选与上述集合的每个条目均按 `realpath` 解析（待创建路径先解析已存在的祖先），再按文件系统规则逐路径分量比较。候选与任一条目重合或落入受保护目录树即视为重叠。候选为目录时，包含任一受保护条目也视为重叠。
-- **全局参数**（`audit` / `sync` / `remap` / `guardrail` 共享；`init` 专属规则见 §2.5）。另：`pincontract --help` 是**唯一非 JSON 输出例外**（用法走 `stdout`、退出码 `0`、不触碰任何制品），供宿主做环境自检（v1.2 新增）：
+- **全局参数**（`audit` / `sync` / `remap` / `guardrail` 共享；`init` 专属规则见 §2.5）。另：除**显式** `--format markdown`（`stdout` 为 Markdown 报告）外，任何调用的 `stdout` 都恰好是 1 个 JSON；在此默认/JSON 调用下，`pincontract --help` 是**唯一非 JSON 输出例外**（用法走 `stdout`、退出码 `0`、不触碰任何制品），供宿主做环境自检（v1.2 新增）：
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :---: | :--- | :--- |
@@ -44,13 +44,13 @@
 | 退出码 | 常量名 | 含义 | 允许的受保护制品写入条件 |
 | :---: | :--- | :--- | :--- |
 | `0` | `OK` | 执行成功（`audit` 无超阈值告警；`sync`/`remap` Dry-Run 产出计划或确认写入并全量验签通过；`guardrail` 判定 `ALLOW`；`init` 成功写出初始基线） | 仅以下两类显式操作允许 `writes_performed: true`：<br>1) `sync` / `remap` 传入 `--apply --confirm` 且全部校验通过；<br>2) `init` 写出目标 `pin_contract.yaml`（新建或 `--force --confirm` 覆写，绝不触碰 `.eprj3` 与固件）。其余场景恒为 `false` |
-| `1` | `INTERNAL_ERROR` | 未捕获内部异常 | `false`（事务内的异常须先回滚，回滚失败返回 `Exit 7`） |
+| `1` | `INTERNAL_ERROR` | 未捕获内部异常；亦用于 `init` **新建**写盘失败但临时文件已清理、目标仍不存在的情形（`error.details.cleanup_verified == true`，见 §2.5） | `false`（事务内的异常须先回滚，回滚失败返回 `Exit 7`；`init` 新建失败须先清理，清理失败返回 `Exit 7`） |
 | `2` | `AUDIT_FINDINGS_P0` | `audit` 检出至少 1 条达到 `--fail-on` 阈值的告警（默认 `P0`） | `false`（强制零写入） |
 | `3` | `CONFLICT_REQUIRES_RESOLUTION` | 检出三方双边异值冲突（`CONFLICT_DIVERGED`），已阻断自动覆盖等待裁决 | `false`（强制零写入） |
 | `4` | `GUARDRAIL_BLOCKED` | 命中确定性护栏（锁定脚、电源/地、芯片物理非法约束等），已硬拦截 | `false`（强制零写入） |
 | `5` | `NEEDS_CLARIFICATION` | 目标引脚已占用、需人工确认或需求欠约束，停止写入并主动追问 | `false`（强制零写入） |
 | `6` | `APPLY_FAILED_ROLLED_BACK` | 写入或写后校验（CLI / ERC / PCB / 编译）失败，已销毁 EDA 会话、完成 100% 原子回滚并经逐文件原始字节 SHA-256 验签通过 | `false`（受保护磁盘状态与写前 100% 一致） |
-| `7` | `ROLLBACK_FAILED_CRITICAL` | 写入失败且原子回滚验签失败、存在多余残留文件或无法确认 EDA 会话已销毁（最高危异常，需人工按快照恢复） | 可能处于部分修改/脏状态（`writes_performed: true`） |
+| `7` | `ROLLBACK_FAILED_CRITICAL` | 写入失败且原子回滚验签失败、存在多余残留文件或无法确认 EDA 会话已销毁（最高危异常，需人工按快照恢复；含 `init` 新建失败后临时文件/半成品目标残留——`integrity_anomalies` 记 `EXTRA_RESIDUAL_FILE`，`snapshot` 为 `null`，需人工清理） | 可能处于部分修改/脏状态（`writes_performed: true`） |
 | `8` | `DELEGATED_PLAN_FAILED_AFTER_COMMIT` | `sync --apply --confirm` 已提交，至少一项委托计划未能生成或落盘 | `true`（固件补丁与基线已按批次提交，见 §2.2） |
 | `10` | `INVALID_INPUT_OR_SCHEMA` | CLI 参数错误、未知子命令、路径冲突（如 `PROTECTED_OUTPUT_PATH`）、目标已存在未授权覆盖、计划输入过期、缺失/歧义文件或 YAML/JSON Schema 校验失败 | `false`（强制零写入） |
 | `11` | `EDA_BRIDGE_UNAVAILABLE` | `lceda-pro` 缺失、版本 `< 4.1.126`、桥接服务不可达或会话无法打开 | `false`（强制零写入） |
@@ -64,7 +64,7 @@
 | 字段名 | 类型 | 必填 | 说明 |
 | :--- | :--- | :---: | :--- |
 | `schema_version` | `string` | 是 | 固定 `"1.0"` |
-| `command` | `enum` | 是 | `"audit"` \| `"sync"` \| `"remap"` \| `"guardrail"` \| `"init"` \| `"unknown"`（未知子命令或顶层参数解析失败时为 `"unknown"`；`pincontract --help` 为唯一不输出 JSON 的例外，见 §1.1） |
+| `command` | `enum` | 是 | `"audit"` \| `"sync"` \| `"remap"` \| `"guardrail"` \| `"init"` \| `"unknown"`（未知子命令或顶层参数解析失败时为 `"unknown"`；默认/JSON 调用下 `pincontract --help` 为唯一不输出 JSON 的例外，显式 `--format markdown` 时 `stdout` 为 Markdown，见 §1.1） |
 | `status` | `enum` | 是 | `"ok"` \| `"findings"` \| `"dry_run"` \| `"applied"` \| `"blocked"` \| `"conflict"` \| `"needs_clarification"` \| `"rolled_back"` \| `"error"` |
 | `exit_code` | `integer` | 是 | 与进程实际退出码完全一致 |
 | `timestamp` | `string` | 是 | ISO-8601 带时区时间戳，如 `"2026-12-07T13:30:00+08:00"` |
@@ -84,7 +84,7 @@
 | `4` | `"blocked"` | `false` | 完整子命令 Schema（含 `blocked_by`/`changes`） | 非 `null`（`code: "GUARDRAIL_BLOCKED"`） |
 | `5` | `"needs_clarification"` | `false` | 完整子命令 Schema（`clarification_questions` 非空） | 非 `null`（`code: "NEEDS_CLARIFICATION"`） |
 | `6` | `"rolled_back"` | `false` | 完整 `sync`/`remap`/`init` Schema（`snapshot.rollback_verified == true`；`file_hashes_after` 的 4 项哈希字段及 `eprj3_file_count` 与 `file_hashes_before` 逐项相等，且 `file_hashes_after.integrity_anomalies == []`，见 §2.5） | 非 `null`（写明触发回滚的根因 `code`） |
-| `7` | `"error"` | `true`（磁盘可能已脏） | 完整回滚诊断 Schema（含 `snapshot` 与 `PostFileHashes` 实测哈希及 `integrity_anomalies`，见 §2.5） | 非 `null`（`code: "ROLLBACK_FAILED_CRITICAL"`） |
+| `7` | `"error"` | `true`（磁盘可能已脏） | 完整回滚诊断 Schema（含 `snapshot` 与 `PostFileHashes` 实测哈希及 `integrity_anomalies`，见 §2.5；`init` 新建模式下 `snapshot` 为 `null`，以 `integrity_anomalies` 的 `EXTRA_RESIDUAL_FILE` 为准） | 非 `null`（`code: "ROLLBACK_FAILED_CRITICAL"`） |
 | `8` | `"error"` | `true` | 仅 `sync`，返回完整 `data`（`mode: "apply"`、`snapshot.status: "COMMITTED"`、`delegated_plan_failures` 非空，见 §2.2） | 非 `null`（`code: "DELEGATED_PLAN_FAILED_AFTER_COMMIT"`，`details.contract_path` 为已提交基线的绝对 POSIX 路径） |
 | `10` / `11` / `12` / `13`（保留未用） / `1` | `"error"` | `false`（`Exit 1` 若在事务内须先回滚） | **最小错误上下文对象**（如 `{ "missing_path": "..." }`、`{ "raw_subcommand": "..." }` 或 `{}`），不强制子命令完整业务字段 | 非 `null`（明确具体 `code` 与 `details`） |
 
@@ -501,10 +501,10 @@
   - `--eprj3 <path>`（必填，必须指向 `.eprj3` 入口文件，与 §3.1/§3.1.1 保持一致；传入目录或不存在文件返回 `Exit 10` `INVALID_EPRJ3_ENTRY_PATH`）、`--netlist <path>`（可选，显式指定 `.enet` 路径）、`--firmware-header <path>`（必填）、`--mcu-designator <U1>`（默认 `U1`）、`--profile <string>`（必填，如 `esp32_s3_n16r8`）、`--output <path>`（默认 `./pin_contract.yaml`，**特指初始基线落盘路径，而非报告导出路径**；`init` 的 JSON/Markdown 结果仅输出到 `stdout`）、`--force`（默认 `false`）、`--confirm`（默认 `false`）。
   - **受保护路径拦截**。按 §1.1 的完整受保护制品路径集合校验 `--output`，其中目标基线自身是否可写按下方新建及覆盖规则判断。与集合中的其他条目重叠时立即拒绝且零写入，返回 `Exit 10`（`PROTECTED_OUTPUT_PATH`）。
   - **新建 vs 覆盖条件与退出码**：
-    - 目标 `pin_contract.yaml` **不存在**：直接写出初始基线并返回 `Exit 0`（`status: "applied"`, `writes_performed: true`），绝不修改 `.eprj3` 与固件。
+    - 目标 `pin_contract.yaml` **不存在**（新建模式）：写出初始基线并返回 `Exit 0`（`status: "applied"`, `writes_performed: true`），绝不修改 `.eprj3` 与固件。**这是唯一不经 `--apply --confirm` 的写入**——没有既有基线可破坏，也没有"前状态"可快照（故 `snapshot: null`），因此以**临时文件 + 同目录原子 rename** 落盘（v1.2 明确，PR #6 审查 C1）：rename 成功才算写出；写盘失败则**删除临时文件、保证目标路径不存在**后返回 `Exit 1`（`writes_performed: false`，`file_hashes_after.contract_sha256` 仍为 `null`、`integrity_anomalies: []`，`error.details` 含 `cleanup_verified: true` 与 `target_path`）；若清理失败（临时文件或半成品目标残留）返回 `Exit 7`（`writes_performed: true`，`integrity_anomalies` 记 `EXTRA_RESIDUAL_FILE` 指向残留路径，`snapshot: null`，需人工清理）。新建模式不建快照、不返回 `Exit 6`。
     - 目标 `pin_contract.yaml` **已存在**且未同时传 `--force --confirm`：拒绝覆盖且零写入，返回 **`Exit 10`（`CONTRACT_ALREADY_EXISTS`）**。
     - 目标 `pin_contract.yaml` **已存在**且同时传 `--force --confirm`：先为旧 `pin_contract.yaml` 建快照再覆写；成功返回 `Exit 0`（`writes_performed: true`）；写盘失败则回滚旧基线并返回 `Exit 6`（回滚失败返 `Exit 7`）。
-- **`data` 字段**：`contract_path`、`overwritten`（bool）、`signals_bound`（int）、`unmatched_hw_pins`（string[]）、`unmatched_fw_macros`（string[]）、`baseline_hashes`（语义基线哈希）、`snapshot`（`SnapshotStatus | null`，必填；新建模式为 `null`，`--force --confirm` 覆写模式为 `SnapshotStatus`，用于 `Exit 6/7` 回滚报告）、`file_hashes_before`（`RawIntegrityDigest`）、`file_hashes_after`（`PostFileHashes`）。
+- **`data` 字段**：`contract_path`、`overwritten`（bool）、`signals_bound`（int）、`unmatched_hw_pins`（string[]）、`unmatched_fw_macros`（string[]）、`baseline_hashes`（语义基线哈希）、`snapshot`（`SnapshotStatus | null`，必填；新建模式恒为 `null`——含新建失败的 `Exit 1`/`Exit 7`，`--force --confirm` 覆写模式为 `SnapshotStatus`，用于 `Exit 6/7` 回滚报告）、`file_hashes_before`（`RawIntegrityDigest`）、`file_hashes_after`（`PostFileHashes`）。
 
 #### 复用对象 `RawIntegrityDigest`（原始字节零写入/写前摘要）
 ```json
@@ -518,8 +518,10 @@
 }
 ```
 
+- **零写入断言（Raw 型，v1.2 明确）**：`audit` / `guardrail` 的 `file_hashes_after` 也是本类型，须与 `file_hashes_before` 的**全部 6 个字段**（`hash_mode`、`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等；本类型**没有** `integrity_anomalies` 字段，消费方不得读取。
+
 #### 复用对象 `PostFileHashes`（`sync` / `remap` / `init` 写后与回滚实测摘要）
-- **与 `RawIntegrityDigest` 的比较口径**：由于 `PostFileHashes` 比 `RawIntegrityDigest` 多出 `integrity_anomalies` 字段，Dry-Run/`Exit 3`/`4`/`5`/`6` 的相等断言**仅比较两者共有的 5 个度量字段**（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等，且 `hash_mode == "raw_bytes"` 与 `integrity_anomalies == []`；
+- **与 `RawIntegrityDigest` 的比较口径**：由于 `PostFileHashes` 比 `RawIntegrityDigest` 多出 `integrity_anomalies` 字段，Dry-Run/`Exit 3`/`4`/`5`/`6` 的相等断言**仅比较两者共有的 5 个度量字段**（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等，且 `hash_mode == "raw_bytes"` 与 `integrity_anomalies == []`。即零写入断言按 `file_hashes_after` 的**声明类型**分两式（v1.2 明确，PR #6 审查 C2）：Raw 型比全部 6 字段，Post 型比共有 5 个度量字段并另查 `integrity_anomalies`，**不得要求两个对象整体相等**（Post 型多一个字段，整体相等永远不成立）。唯一合法的"不等"是 `init` 新建成功（`contract_sha256` 由 `null` 变为新基线哈希），此时 `writes_performed: true`，不属零写入场景；
 - **`Exit 7`（`ROLLBACK_FAILED_CRITICAL`）时**：取消上述相等要求，按磁盘现场如实填写实际重算哈希（目标缺失或不可读时对应哈希填 `null`），并在 `integrity_anomalies` 逐项上报：
 ```json
 {
@@ -541,7 +543,7 @@
   ]
 }
 ```
-> `integrity_anomalies[].state` 枚举：`"HASH_MISMATCH"` \| `"MISSING"` \| `"UNREADABLE"` \| `"EXTRA_RESIDUAL_FILE"` \| `"SESSION_STILL_ACTIVE"`。
+> `integrity_anomalies[].state` 枚举：`"HASH_MISMATCH"` \| `"MISSING"` \| `"UNREADABLE"` \| `"EXTRA_RESIDUAL_FILE"` \| `"SESSION_STILL_ACTIVE"`；`target` 取 `"contract"` \| `"eprj3"` \| `"netlist"` \| `"firmware_header"` 之一（与 4 项摘要键对应；`init` 新建失败后的临时文件 / 半成品目标残留记为 `target: "contract"` + `state: "EXTRA_RESIDUAL_FILE"`，`path` 为残留路径）。
 
 #### 复用对象 `SnapshotStatus`
 ```json

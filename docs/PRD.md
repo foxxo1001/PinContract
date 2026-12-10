@@ -19,6 +19,8 @@
 >
 > **v1.0 → v1.1 核心收敛变更（保留供追溯）**：Day 1 前置真实换脚 Spike；`pin_contract.yaml` 定义为上次确认基线（Last-Confirmed Baseline）并新增三方差异裁决流；首版极度收敛 + 指标分项统计；对齐赛事交付底线。
 >
+> **v2.0 审查修订（[PR #6 review 6278214709](https://github.com/foxxo1001/PinContract/pull/6#pullrequestreview-6278214709)）**：§1 与 §9.2 的"所有写入"表述收口为"改动既有文件"，`init` 新建为唯一例外（临时文件原子 rename + 失败清理）；Story S AC 限定"默认 `--format json` 时 stdout 为 1 个 JSON"；用户级安装根改为候选根（dsh 待 T4.3）。
+>
 > **标记说明**：文中 🔶 **假设** 表示待实测验证的工程假设；🔵 **待定** 表示待拍板的开放决策；`TODO` 表示未实现/未验证，不得写成"通过"。
 
 ---
@@ -27,7 +29,7 @@
 
 我们正在为**嵌入式软硬件协同开发者与全栈创客**打造 **PinContract**——一款基于**嘉立创EDA `.eprj3` 工程格式与内置 CLI** 的软硬联动「引脚契约」双向同步 **Agent Skill**。它以 `pin_contract.yaml` 作为原理图、PCB 与嵌入式固件之间的**上次确认同步基线（Baseline）**，为每个信号显式绑定硬件端点与固件宏，解决硬件改引脚后固件漏同步、传统 ERC 查不出芯片级暗坑（如 ESP32-S3 Strapping Pin 冲突、ADC2 与 Wi-Fi 冲突、Flash/PSRAM 占用冲突）以及手工换脚易出错的核心痛点。
 
-首版形态是 **一份 `SKILL.md` + 一套确定性工具脚本**：宿主助手（Codex / Kimi Code / zcode / dsh）读 `SKILL.md` 懂得"何时用、怎么用、什么不能做"，把用户的自然语言转成结构化参数去调用 `pincontract` 工具脚本，再把脚本输出的 JSON 翻译给用户；**所有可能改动文件的动作都由确定性代码在默认 Dry-Run、写前快照、非法零写入、失败原子回滚的保护下完成**。PinContract 自身不持有任何模型 API，也不替用户做"确认"。
+首版形态是 **一份 `SKILL.md` + 一套确定性工具脚本**：宿主助手（Codex / Kimi Code / zcode / dsh）读 `SKILL.md` 懂得"何时用、怎么用、什么不能做"，把用户的自然语言转成结构化参数去调用 `pincontract` 工具脚本，再把脚本输出的 JSON 翻译给用户；**所有改动既有文件的动作（`sync` / `remap` 的 `--apply --confirm`、`init --force --confirm` 覆写）都由确定性代码在默认 Dry-Run、写前快照、非法零写入、失败原子回滚的保护下完成；唯一不经 `--apply --confirm` 的写入是 `init` 新建一个尚不存在的基线文件，它无既有制品可破坏、无前状态可快照，改以临时文件原子 rename + 失败清理保证不留半成品**（[SKILL_SPEC.md §4.1](./SKILL_SPEC.md)）。PinContract 自身不持有任何模型 API，也不替用户做"确认"。
 
 在 10–14 天赛期冲刺内，首版聚焦 **1 块 ESP32-S3 样板 + 1 套可编译 ESP-IDF 固件 + 1 个 Skill**，打通「**跨层语义审计 → 硬件单边变更同步固件 → 经确认的单信号反向换脚（含非交互 PCB 更新与预期飞线校验）→ 双边冲突三方裁决与失败原子回滚**」的完整可复现闭环。
 
@@ -248,16 +250,16 @@ flowchart TD
 * **描述**：作为使用 Codex / Kimi Code / zcode / dsh 的开发者，我希望把 PinContract 当作一个 skill 装上：助手能自己判断何时该用它、按安全工作流调用工具、把 JSON 翻译成人话，并在任何写入前停下来让我确认。
 * **验收标准（AC）**：
   - [ ] `SKILL.md` 位于 `.agents/skills/pincontract/SKILL.md`，frontmatter 仅 `name` + `description`（≤ 500 字符、触发词前置），正文结构符合 [SKILL_SPEC.md §2](./SKILL_SPEC.md) 且 ≤ 350 行；
-  - [ ] 工具脚本统一走 `pincontract <subcommand>`，`stdout` 为 1 个 JSON（[INTERFACES.md §1.3](./INTERFACES.md)），退出码与 INTERFACES §1.2 一致；`pincontract --help` 为唯一非 JSON 输出；
+  - [ ] 工具脚本统一走 `pincontract <subcommand>`，默认 `--format json` 时 `stdout` 为且仅为 1 个 JSON（显式 `--format markdown` 时为 Markdown 报告；[INTERFACES.md §1.3](./INTERFACES.md)），退出码与 INTERFACES §1.2 一致；默认/JSON 调用下 `pincontract --help` 是唯一非 JSON 输出；
   - [ ] 在主力宿主中通过冒烟清单 H1–H7（发现 / 触发 / 调用 / 零写入 / 追问 / 确认 / 回滚）；
-  - [ ] `scripts/install_skill.py` 可安装到用户级 `~/.agents/skills/pincontract/` 或目标工程 `.agents/skills/pincontract/`。
+  - [ ] `scripts/install_skill.py` 可安装到目标工程 `.agents/skills/pincontract/`（四宿主通用的项目级根）或用户级候选根 `~/.agents/skills/pincontract/`（Codex / zcode / Kimi 已核实；dsh 的 `<agentsHome>` 默认值待 T4.3 确认，不一致时按宿主补装）。
 
 #### Story 1 [P0]：从 ESP32-S3 工程与 ESP-IDF 固件初始化基线契约（`pincontract init`）
 * **描述**：作为开发者，我希望提供 `.eprj3` 路径与 ESP-IDF 固件头文件后，工具能自动抽取 MCU 引脚拓扑并生成初始 `pin_contract.yaml` 基线。
 * **验收标准（AC）**：
   - [ ] 自动读取 `.enet` 网表，识别主控 `U1`（ESP32-S3）所有已连接引脚、网络名与对端器件端点；
   - [ ] 解析 ESP-IDF `board_pins.h` 中的引脚宏定义（如 `#define PIN_STATUS_LED 45` / `GPIO_NUM_45`）；
-  - [ ] 为每个信号生成显式绑定 `hw`（端点）与 `fw`（宏）的 `pin_contract.yaml` 基线文件，可纳入 Git 管理；目标已存在且未带 `--force --confirm` 时拒绝覆盖（`Exit 10`）。
+  - [ ] 为每个信号生成显式绑定 `hw`（端点）与 `fw`（宏）的 `pin_contract.yaml` 基线文件，可纳入 Git 管理；目标已存在且未带 `--force --confirm` 时拒绝覆盖（`Exit 10`）；新建写入以临时文件原子 rename 落盘，失败时清理临时文件、目标不存在（`Exit 1` + `cleanup_verified`），残留即 `Exit 7`（INTERFACES §2.5）。
 
 #### Story 2 [P0]：ESP32-S3 跨层一致性与芯片级语义审计（`pincontract audit`）
 * **描述**：作为开发者，我希望一键体检当前硬件网表、固件代码与基线契约，找出软硬不一致以及传统 ERC 查不出来的 ESP32-S3 芯片暗坑。
@@ -329,7 +331,7 @@ flowchart TD
 | **非交互全量更新 PCB 对已有走线产生意外副作用** | 高 | 全量导入可能让旧已布铜皮/走线产生悬空残线或短路 DRC | ✅ Phase 0 已在工程副本实测：`importChanges` 只同步网络归属、不删旧走线不布线（坑 2）；上层校验器按 `primitiveId` 逐条把 DRC 增量归因为「预期」（TEST_PLAN §1.1），异常立即触发原子回滚 |
 | **样板缺少真实 MCU + 可编译固件闭环** | 高 | 现有 `LiIon-555-Breathing-Light` 无 MCU，无法单独走完软硬同步 | Day 1–2 优先落一套极简但真实的 ESP32-S3 单页 `.eprj3` + ESP-IDF 固件样板，纳入仓库 `examples/`（T0.5） |
 | **ESP32-S3 芯片规则因模组版本差异误判** | 中 | 如 N16R8（Octal PSRAM 占用 GPIO33~37）与 N8（无 PSRAM）约束不同 | 约束库按具体模组 profile 细分（首版内置 `esp32_s3_n16r8` 与 `esp32_s3_generic`），规则全部源自官方 Datasheet，不让宿主靠记忆判断 |
-| **宿主不按 SKILL.md 行事（跳过预览、擅自确认、改写结论）** | 中 | 模型可能"好心"直接跑 `--apply --confirm` 或把 Exit 4 说成成功 | 由确定性代码强制执行状态机门禁：未确认不写盘（`--apply --confirm --plan-id` 三者缺一不写）、非法脚在工具层二次硬拦截、任何写入前强制快照；SKILL.md 以禁止事项 + 退出码解读约束宿主；冒烟清单 H4–H7 专门验证 |
+| **宿主不按 SKILL.md 行事（跳过预览、擅自确认、改写结论）** | 中 | 模型可能"好心"直接跑 `--apply --confirm` 或把 Exit 4 说成成功 | 由确定性代码强制执行状态机门禁：未确认不写盘（`sync`/`remap` 的 `--apply --confirm --plan-id` 三者缺一不写）、非法脚在工具层二次硬拦截、改动既有制品前强制快照（唯一例外 `init` 新建：临时文件原子 rename + 失败清理，见 SKILL_SPEC §4.1）；SKILL.md 以禁止事项 + 退出码解读约束宿主；冒烟清单 H4–H7 专门验证 |
 | **skill 在某宿主中未被发现 / 未被触发** | 中 | description 超长被截断、触发词不命中、宿主版本不扫 `.agents/` | description ≤ 500 字符且触发词前置；安装脚本可追加复制到宿主品牌目录（`.codex/` `.kimi/` `.zcode/` `.dsh/`）并在 `AGENTS.md` 留兜底入口；每宿主用冒烟清单 H1–H2 实测 |
 | **`pincontract` 未安装 / 版本不匹配** | 低 | 宿主调用失败 | W0 自检 `pincontract --help`；SKILL.md S0 标注适用契约版本 |
 

@@ -2,6 +2,8 @@
 
 > **文档状态**：v2.0（Skill 形态定稿；对应 [PRD.md](./PRD.md) v2.0、[INTERFACES.md](./INTERFACES.md) v1.2、[SKILL_SPEC.md](./SKILL_SPEC.md) v1.0 与 [AGENTS.md](../AGENTS.md)）  
 > **适用范围**：首版聚焦 **1 块单页 ESP32-S3 `.eprj3` 样板 + 1 套可编译 ESP-IDF 固件 + 1 个 Skill（`SKILL.md` + 确定性工具脚本）**。自调模型的编排层、STM32、多页跨页写回、固件 Diff 自动改板、上板自检代码、MCP Server、Web 界面与自动布线均明确排除在首版架构之外。  
+> **v2.0 审查修订（[PR #6 review 6278214709](https://github.com/foxxo1001/PinContract/pull/6#pullrequestreview-6278214709)）**：§1 写明 `init` 新建是唯一不经 `--apply --confirm` 的写入（原子 rename + 失败清理代替快照）；§3 Layer 1 的 `--help` 例外限定默认/JSON 调用；§7 用户级安装根改为候选根（dsh 待 T4.3）。
+
 > **v1.0 → v2.0 变更**：删除「Layer 2 · AI Agent 编排层（`src/agent/`）」，其职责（意图解析 / 诊断解释 / 追问）移交**宿主助手**；新增 **Layer 0 · `SKILL.md` 说明书层**（非代码）；原 Layer 3 工具层直接对宿主暴露为 `pincontract` 子命令；Phase 0 实测事实回填 §6。
 
 ---
@@ -13,8 +15,8 @@
    - 网表解析、芯片规则校验、三方差异状态机、头文件补丁生成、编译门禁、`lceda-pro` CLI 调用、快照建立与原子回滚——**100% 由确定性代码实现**，**不含任何模型调用**。
    - 任何一方都**严禁直接拼接 `.esch2`/`.epcb2` 底层坐标或凭记忆背芯片引脚表**；宿主不得直接编辑受保护制品。
 2. **默认 Dry-Run，双层护栏，写前快照**：
-   - 写入命令（`sync` / `remap`）默认 Dry-Run，输出结构化 Plan / Unified Diff；只有 `--apply --confirm`（`remap` 还需 `--plan-id`）齐全才写盘。计划缓存与受保护制品隔离，见 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议)。
-   - 修改受保护制品前必须经过**确定性 Guardrail 二次硬拦截**与**原子快照落盘**。写入事务在 `COMMITTED` 前失败时执行回滚与 SHA-256 验签。
+   - 写入命令（`sync` / `remap`）默认 Dry-Run，输出结构化 Plan / Unified Diff；只有 `--apply --confirm`（`remap` 还需 `--plan-id`）齐全才写盘。计划缓存与受保护制品隔离，见 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议)。唯一不经 `--apply --confirm` 的写入是 `init` 新建一个**尚不存在**的基线文件（目标已存在即 `Exit 10`）：无既有制品可破坏、无前状态可快照，以临时文件 + 同目录原子 rename + 失败清理代替快照（[INTERFACES.md §2.5](./INTERFACES.md)）。
+   - 修改**既有**受保护制品前必须经过**确定性 Guardrail 二次硬拦截**与**原子快照落盘**。写入事务在 `COMMITTED` 前失败时执行回滚与 SHA-256 验签（`init` 新建见上条例外：失败时删除临时文件、保证目标不存在，残留才报 `Exit 7`）。
 3. **单向依赖，严禁跨层耦合**：
    - 依赖方向严格为：`宿主助手（推理）` → `SKILL.md（流程/安全规则，被宿主读取）` → `确定性工具脚本（pincontract）` → `外部制品（.eprj3 / board_pins.h / pin_contract.yaml / configs）`。
    - 工具脚本层绝不反向依赖任何宿主或模型，保证纯工具链路可独立单测、离线验收、在 CI 与命令行直接运行。
@@ -85,7 +87,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **Layer 0 · `SKILL.md` 说明书层** | `.agents/skills/pincontract/SKILL.md`（+ 可选 `references/`） | 告诉宿主：何时用/不用、环境自检、工具速查、工作流 W0–W7、五条安全规则、退出码 → 宿主动作、追问话术、七条禁止事项 | 不含可执行逻辑；不复制字段级契约（指向 `references/` 与 `docs/`）；不写宿主私有 frontmatter 键 |
 | **Layer H · 宿主助手（仓库外）** | Codex / Kimi Code / zcode / dsh | 解析自然语言为结构化参数；按 SKILL.md 编排调用；解释 JSON；Exit 3/5 追问；apply 前确认；如实转述退出码与 `writes_performed` | **无直接文件写权限**；不手写 EDA 坐标；不凭记忆给引脚号；不替用户确认；不改写工具结论 |
-| **Layer 1 · 工具脚本入口层** | `src/cli/` | 解析子命令参数（`init`/`audit`/`guardrail`/`sync`/`remap`）、加载配置、校验 `--apply` / `--confirm` / `--plan-id` / `--resolve`、输出统一 stdout JSON/Markdown 与规范退出码；`--help` 为唯一非 JSON 输出 | 不内嵌芯片规则、不直接解析 `.enet`、不直接操作 `.eprj3`；**不调用任何模型** |
+| **Layer 1 · 工具脚本入口层** | `src/cli/` | 解析子命令参数（`init`/`audit`/`guardrail`/`sync`/`remap`）、加载配置、校验 `--apply` / `--confirm` / `--plan-id` / `--resolve`、输出统一 stdout JSON/Markdown 与规范退出码；默认/JSON 调用下 `--help` 为唯一非 JSON 输出（显式 `--format markdown` 输出 Markdown） | 不内嵌芯片规则、不直接解析 `.enet`、不直接操作 `.eprj3`；**不调用任何模型** |
 | **Layer 2 · 网表与基线引擎** | `src/tools/netlist/` & `src/tools/contract/` | 解析 `.enet` / `.eprj3` 提取主控 `U1` 引脚-网络-端点拓扑；读写并 Schema 校验 `pin_contract.yaml`；运行三方同步状态机；计算规范化 SHA-256 哈希 | 不直接修改 `.esch2`/`.epcb2` 图形文件；不自行裁决双边冲突 |
 | **Layer 2 · 芯片约束与护栏** | `src/tools/constraints/` & `src/tools/guardrail/` | 加载 `configs/` 下 ESP32-S3 profile YAML（数据与 Schema **已随 PR #5 落位**：`esp32_s3_generic` / `esp32_s3_n16r8` + `mcu_constraints.schema.json`；加载器与继承/规则匹配单测仍为 TODO，T1.4）；执行 Strapping / Flash / Octal PSRAM / USB JTAG / ADC2-WiFi / 输入脚 / 总线拓扑审计；提供写前二次硬拦截与合法空闲脚筛选（`alternatives[]` / `candidate_pins[]`） | 不硬编码规则到业务逻辑中；不依赖任何模型给出拦截结论 |
 | **Layer 2 · 固件补丁与编译校验** | `src/tools/firmware/` | 解析 `board_pins.h` 宏定义（含行号与风格）；生成最小侵入 Unified Diff 补丁；调用 `idf.py build` 或 `gcc`/`clang -fsyntax-only` 验证编译通过 | 不重写无关业务代码、不破坏原有注释与宏格式、不发起硬件反向改板 |
@@ -245,6 +247,6 @@ sequenceDiagram
 
 ## 7. Skill 分发与宿主适配（摘要）
 
-- **规范位置**：`.agents/skills/pincontract/SKILL.md`（四宿主均从项目级 `.agents/skills/` 发现）；用户工程经 `scripts/install_skill.py` 安装到 `~/.agents/skills/pincontract/` 或 `<project>/.agents/skills/pincontract/`。
+- **规范位置**：`.agents/skills/pincontract/SKILL.md`（四宿主均从项目级 `.agents/skills/` 发现）；用户工程经 `scripts/install_skill.py` 安装到 `<project>/.agents/skills/pincontract/`（四宿主通用的项目级根）或用户级**候选 / 默认回退根** `~/.agents/skills/pincontract/`（Codex / zcode / Kimi 已核实；dsh 的 `<agentsHome>` 默认值待 T4.3 确认，不一致时按宿主补装 `<dshHome>/skills/`）。
 - **四宿主差异**（发现根、frontmatter 约束、触发方式、核对命令）逐项表见 [SKILL_SPEC.md §5.2](./SKILL_SPEC.md)，来源已标注；首次冒烟清单 H1–H7 见 §5.4。
 - **对架构的约束**：SKILL.md 只能依赖 `pincontract` 命令与 `stdout` JSON，不得依赖任何宿主私有能力；工具脚本不得假设自己被哪个宿主调用（人工命令行与 CI 走同一入口）。

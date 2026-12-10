@@ -4,6 +4,7 @@
 > **适用范围**：`SKILL.md` 的完整结构、内容与安全规则；每个工具脚本的接口规格（脚本名、入参、stdout JSON、退出码）；四宿主（Codex / Kimi Code / zcode / dsh）发现与加载 skill 的差异与适配。  
 > **变更铁律**：任何脚本的字段名、类型、默认值、退出码以 [INTERFACES.md](./INTERFACES.md) 为字段级真相源；本文 §3/§4 是**面向宿主**的提炼视图，三者必须在**同一 PR** 内同改（见 §0.2）。  
 > **标记说明**：✅ **已实测**（附证据）；🔶 **待核对**（有来源但未在本机实测）；🔵 **待拍板**；`TODO` **未实现/未验证**，不得写成"通过"。
+> **v1.0 审查修订（[PR #6 review 6278214709](https://github.com/foxxo1001/PinContract/pull/6#pullrequestreview-6278214709)）**：C1 R1/R2 明确 `init` 新建模式为唯一例外并写清原子 rename + 失败清理契约（§2.8、§4.1）；C2 R3 与 §3.5 零写入断言按 `file_hashes_after` 类型分两式；W1 §3.1 `--help` 例外限定为默认/JSON 调用；W2 §4.0/§4.6 补 T-EDA 退出码 `2`（argparse usage error）与脚本自身 `SystemExit` 的 `1`；W3 §2.1/§5.1/§5.3 用户级根改为"候选/默认回退根"（dsh 待 T4.3）。
 
 ---
 
@@ -75,7 +76,7 @@
 
 1. **不得直接编辑受保护制品**：`.eprj3` 工程树、`.enet`、`board_pins.h`、`pin_contract.yaml`、`configs/` 只能经 `--apply --confirm` 的工具脚本变更。
 2. **不得手写/拼接 EDA 坐标**，不得直接改 `.esch2` / `.epcb2`；不得绕过工具直接调 `lceda-pro` 做**写**操作（唯一例外：只读探活 `lceda-pro doctor`）。
-3. **不得跳过预览直接执行**；不得替用户"确认"。
+3. **不得跳过预览直接执行 `sync` / `remap` 的写入模式**；不得替用户"确认"。唯一例外：`init` 新建一个**尚不存在**的基线文件无需预览、不带 `--apply --confirm`（目标已存在即 `Exit 10`，绝不覆盖），受 §4.1 的原子写 + 失败清理契约约束。
 4. **不得凭记忆给引脚号或引脚约束**：一切以工具输出的 `rule_id` / `datasheet_ref` 为准。
 5. **不得在原件样本上跑写入类脚本**：只在工程副本上（`AGENTS.md §4.1.2`）。
 6. **不得把 Exit 3/4/5/6/7 说成"成功"**；不得省略 `writes_performed`。
@@ -90,7 +91,7 @@
 | 项 | 规格 | 依据 |
 | :--- | :--- | :--- |
 | 规范位置（仓库内） | **`.agents/skills/pincontract/SKILL.md`**（仓库根 = Git 工作树根） | 四宿主**都**从项目级 `.agents/skills/` 发现 skill（§5.2 表，全部有来源）；放这里可让本仓库在四宿主中零配置被触发（自食其力） |
-| 安装位置（用户工程） | 用户级 `~/.agents/skills/pincontract/`（四宿主通用）或目标工程 `<project>/.agents/skills/pincontract/`（按工程固定版本） | 同上；安装由 `scripts/install_skill.py` 完成（`TODO` T1.5） |
+| 安装位置（用户工程） | 目标工程 `<project>/.agents/skills/pincontract/`（四宿主通用的**项目级**根，按工程固定版本）；用户级**候选 / 默认回退根** `~/.agents/skills/pincontract/`（Codex ✓、zcode ✓ 直接扫描，Kimi ✓ 按通用组规则取第一个存在的目录；dsh 的 `<agentsHome>` 默认值 🔶 待 T4.3 确认，不一致时由安装脚本 `--brand-dirs` 补装 `<dshHome>/skills/`） | 项目级结论见 §5.2；用户级见 §5.1 第 3 条；安装由 `scripts/install_skill.py` 完成（`TODO` T1.5） |
 | 目录名 = skill 名 | `pincontract`（kebab-case：`^[a-z0-9]+(?:-[a-z0-9]+)*$`） | dsh 身份规则；Kimi 与 Codex 的 `name` 省略时默认取目录名；Codex `name` ≤ 64 字符 |
 | 编码/换行 | UTF-8、LF | 跨平台 |
 | 体量 | 正文 **≤ 350 行**（硬上限 500 行）；字段级细节放 `references/`，SKILL.md 内用**相对路径**引用 | Kimi 最佳实践（≤ 500 行、相对路径）；dsh/zcode 目录只注入 name+description，正文按需加载 |
@@ -140,7 +141,7 @@ description: PinContract 引脚契约工具（嘉立创EDA .eprj3 + ESP-IDF）�
 | 检查 | 命令 | 通过判据 | 不通过时 |
 | :--- | :--- | :--- | :--- |
 | EDA 桥接 | `lceda-pro doctor` | `connected == true` 且 `versionMatch == true`（Phase 0 实测 `bridgeVersion` 形如 `4.1.126.e878aa07`；若需人工判读则要求 `>= 4.1.126`） | 只读 `audit`（不带 `--export-netlist`）仍可跑；写入类流程停止并告知用户 |
-| 工具可执行 | `pincontract --help` | 退出码 `0`（帮助文本走 stdout，是唯一非 JSON 输出，§3.1） | 安装/修复 `pincontract` 包后再继续 |
+| 工具可执行 | `pincontract --help` | 退出码 `0`（帮助文本走 stdout，是默认/JSON 调用下唯一非 JSON 输出，§3.1） | 安装/修复 `pincontract` 包后再继续 |
 | 可执行文件注入 | `$LCEDA_PRO_BIN`（或 `--lceda-bin`） | 存在且为 `lceda-pro` | 不硬编码路径（`AGENTS.md §4.3.3`） |
 | Python | `python --version` | ≥ 3.11 | — |
 | 工程副本 | 宿主确认工作目录是**副本** | 原件样本哈希不动（Phase 0：15/15 PRISTINE） | 先复制再跑任何写入类脚本 |
@@ -154,7 +155,7 @@ description: PinContract 引脚契约工具（嘉立创EDA .eprj3 + ESP-IDF）�
 | 步骤 | 宿主动作 | 调用（示意，`<contract>` = `pin_contract.yaml` 路径） | 看哪些字段 | 分支 |
 | :-: | :--- | :--- | :--- | :--- |
 | **W0 自检** | 跑 §2.5 五项检查 | `lceda-pro doctor`、`pincontract --help` | `connected`、`bridgeVersion` | 任一不通过 → 按 §2.5 处理，不进入写入类步骤 |
-| **W1 初始化基线**（仅首次） | 用户给了 `.eprj3` 与 `board_pins.h` 但没有契约文件 | `pincontract init --eprj3 <入口文件.eprj3> --firmware-header <board_pins.h> --profile <profile> [--netlist <.enet>] [--output ./pin_contract.yaml]` | `data.contract_path`、`data.signals_bound`、`data.unmatched_hw_pins[]`、`data.unmatched_fw_macros[]`、`writes_performed`（新建基线为 `true`，其余制品零写入） | `Exit 10 CONTRACT_ALREADY_EXISTS` → **不加 `--force`**，转 W2 |
+| **W1 初始化基线**（仅首次） | 用户给了 `.eprj3` 与 `board_pins.h` 但没有契约文件 | `pincontract init --eprj3 <入口文件.eprj3> --firmware-header <board_pins.h> --profile <profile> [--netlist <.enet>] [--output ./pin_contract.yaml]` | `data.contract_path`、`data.signals_bound`、`data.unmatched_hw_pins[]`、`data.unmatched_fw_macros[]`、`writes_performed`（新建基线为 `true`，其余制品零写入） | `Exit 10 CONTRACT_ALREADY_EXISTS` → **不加 `--force`**，转 W2；`Exit 1` → 核对 `writes_performed == false`、`error.details.cleanup_verified == true` 且目标仍不存在后，由用户决定是否重试；`Exit 7` → 停止，提示人工清理残留（§4.1） |
 | **W2 审计**（只读） | 体检 | `pincontract audit --contract <contract> [--fail-on P0\|P1\|P2\|none]` | `data.summary`、`data.signal_states[].state`、`data.findings[].{severity,category,rule_id,hw_anchor,fw_anchor,recommendation}`、`writes_performed == false` | `Exit 0` 无超阈值告警；`Exit 2` 逐条解释（P0 优先） |
 | **W3 护栏预检**（只读，换脚前必做） | 把用户意图转成结构化参数 | `pincontract guardrail --contract <contract> --action remap --signal <id> [--to-pin GPIOx\|auto]`；或 `--action check_pin --to-pin GPIOx [--net <net>]` | `data.decision`、`data.blocked_by[]`、`data.alternatives[]`、`data.clarification_questions[]` | `ALLOW`(0) → W5；`BLOCK`(4) → 解释 + 给 `alternatives`，**不绕过**；`CLARIFY`(5) → 用 `clarification_questions` 追问 |
 | **W4 硬件改脚 → 同步固件** | 先 Dry-Run | `pincontract sync --contract <contract> [--verify-mode auto\|idf_build\|syntax_only]` | `data.changes[].action`、`data.patches[].unified_diff`、`data.conflicts[]`、`data.compile_verification`（Dry-Run 为 `null`） | `Exit 0 dry_run` → 展示 Diff，取得用户同意 → `sync --apply --confirm`（Exit 0 `applied`：核对 `compile_verification.passed`、`baseline_updated`、`snapshot.status == "COMMITTED"`）；`Exit 3` → 展示 `conflicts[]`，用户四选一 → `--resolve <id>=<use_hw\|use_fw_remap\|set_pin:GPIOx\|abort>` 重跑；`Exit 4/5` → 解释/追问 |
@@ -166,10 +167,10 @@ description: PinContract 引脚契约工具（嘉立创EDA .eprj3 + ESP-IDF）�
 
 | # | 规则 | 为什么（已验证事实/契约来源） |
 | :-: | :--- | :--- |
-| **R1 默认 Dry-Run** | 不带 `--apply --confirm` 的任何调用都**不写**受保护制品；先把 Plan / Unified Diff 给用户看 | INTERFACES §1.2 退出码表"允许写入条件"；PRD §5.3 |
-| **R2 写前快照** | 执行前工具自动在 `.pincontract_snapshots/<id>/` 建带逐文件 SHA-256 清单的快照；宿主执行后把 `data.snapshot.snapshot_dir` 告知用户 | INTERFACES §5.4；Phase 0 §8 |
-| **R3 非法零写入** | `Exit 3/4/5` = 工具已拒绝；宿主**不得换参数重试以绕过**（只能改用 `alternatives[]` 中用户明确选择的合法脚）；每次核对 `writes_performed == false` 且 `file_hashes_before == file_hashes_after` | INTERFACES §1.3 组合矩阵；PRD §6 指标 3 |
-| **R4 失败回滚** | `Exit 6` = 已 100% 原子回滚（`snapshot.rollback_verified == true`），可修正后从预览重来；`Exit 7` = 回滚失败 → **停止一切写入**，提示用户按 `snapshot_dir` 与 `integrity_anomalies` 人工恢复，保留现场 | INTERFACES §5.4 回滚顺序；Phase 0 §8 |
+| **R1 默认 Dry-Run** | `sync` / `remap` 不带 `--apply --confirm`（`remap` 还需 `--plan-id`）的任何调用都**不写**受保护制品；先把 Plan / Unified Diff 给用户看。唯一例外：`pincontract init` 新建一个**尚不存在**的基线文件（目标已存在即 `Exit 10 CONTRACT_ALREADY_EXISTS`，绝不覆盖），它不经 `--apply --confirm`，但受 R2 的原子写 + 失败清理约束 | INTERFACES §1.2 退出码表"允许写入条件"（仅两类显式写入：`sync`/`remap --apply --confirm`、`init` 写出基线）与 §2.5；PRD §1 / §5.3 |
+| **R2 写前快照** | `sync` / `remap` 的 `--apply --confirm` 与 `init --force --confirm` 覆写模式，执行前工具自动在 `.pincontract_snapshots/<id>/` 建带逐文件 SHA-256 清单的快照；宿主执行后把 `data.snapshot.snapshot_dir` 告知用户。例外：`init` 新建模式没有既有基线可快照（`snapshot: null`），改由**临时文件 + 同目录原子 rename + 失败清理**保证不留半成品（§4.1） | INTERFACES §5.4、§2.5（`init` 新建）；Phase 0 §8 |
+| **R3 非法零写入** | `Exit 3/4/5` = 工具已拒绝；宿主**不得换参数重试以绕过**（只能改用 `alternatives[]` 中用户明确选择的合法脚）；每次核对 `writes_performed == false`，并按 §3.5 **分型**核对哈希——`audit`/`guardrail`（Raw 型）比全部 6 个字段相等；`sync`/`remap`（Post 型）比共有 5 个度量字段相等且 `integrity_anomalies == []`；**不得**要求两个对象整体相等 | INTERFACES §1.3 组合矩阵、§2.5 两型摘要；PRD §6 指标 3 |
+| **R4 失败回滚** | `Exit 6` = 已 100% 原子回滚（`snapshot.rollback_verified == true`），可修正后从预览重来；`Exit 7` = 回滚失败 → **停止一切写入**，提示用户按 `snapshot_dir` 与 `integrity_anomalies` 人工恢复，保留现场（`init` 新建的 `Exit 7` 没有快照，按 `integrity_anomalies` 指向的残留路径清理） | INTERFACES §5.4 回滚顺序；Phase 0 §8 |
 | **R5 只在副本上跑、不手写坐标、只经工具写 EDA** | 所有写入类脚本只在工程副本上运行；不手写/拼接 EDA 坐标；`lceda-pro` 的写操作只由工具发起 | `AGENTS.md §4.1.1/4.1.2`；Phase 0 坑 1/4/5/6 |
 
 ### 2.9 S6 退出码与状态解读 → 见 §3.3（SKILL.md 内为同表的精简版，"宿主动作"列必须保留）
@@ -234,8 +235,8 @@ description: <§2.2 的 description，≤ 500 字符>
 | :--- | :--- |
 | 入口 | `pincontract <subcommand> [options]`（pip/pipx 安装后的控制台入口）；未安装时回退 `python -m pincontract <subcommand>`（🔵 打包形态待 T1.6 定稿） |
 | 子命令 | `init` \| `audit` \| `guardrail` \| `sync` \| `remap`（未知子命令 → `command: "unknown"`，`Exit 10 UNKNOWN_SUBCOMMAND`） |
-| 输出流 | `--format json`（默认）：`stdout` **有且仅有 1 个** UTF-8 JSON 对象；人类日志/进度/警告走 `stderr`（`--verbose` / `--quiet`）。`--format markdown`：`stdout` 为 Markdown 报告 |
-| 唯一非 JSON 例外 | `pincontract --help`：打印用法到 stdout，退出码 `0`，不触碰任何制品（v1.2 新增，供 W0 自检） |
+| 输出流 | 除**显式** `--format markdown`（`stdout` 为 Markdown 报告）外，`stdout` **有且仅有 1 个** UTF-8 JSON 对象（默认 `--format json`）；人类日志/进度/警告一律走 `stderr`（`--verbose` / `--quiet`） |
+| 默认/JSON 调用下唯一非 JSON 例外 | `pincontract --help`：打印用法到 stdout，退出码 `0`，不触碰任何制品（v1.2 新增，供 W0 自检；显式 `--format markdown` 是另一种输出模式，不在此列） |
 | 相对路径基准 | 命令行传入的相对路径（`--contract`、`--eprj3`、`--output` 等）以 **CWD** 为基准；`pin_contract.yaml` 内部路径以 **该文件所在目录**为基准（INTERFACES §3.1.1） |
 | 路径分隔符 | JSON 输出与传给 `lceda-pro` 的路径一律 POSIX 正斜杠 |
 | 可执行文件 | `--lceda-bin` > `$LCEDA_PRO_BIN` > `PATH` 中 `lceda-pro`；禁止硬编码本机绝对路径 |
@@ -260,13 +261,13 @@ description: <§2.2 的 description，≤ 500 字符>
 | 退出码 | 常量名 | 含义 | `writes_performed` | **宿主动作** |
 | :---: | :--- | :--- | :---: | :--- |
 | `0` | `OK` | 成功：`audit` 无超阈值告警 / Dry-Run 出计划 / 确认写入并全量验签通过 / `guardrail ALLOW` / `init` 成功写出 | 仅 apply 与 `init` 为 `true` | 读 `data`，如实汇报；`status == "applied"` 时附上快照目录与验签结果 |
-| `1` | `INTERNAL_ERROR` | 未捕获内部异常 | `false`（事务内异常须先回滚，回滚失败走 `7`） | 保留 `stderr`，报 bug；不要重试写入 |
+| `1` | `INTERNAL_ERROR` | 未捕获内部异常；`init` 新建写盘失败但已清理也走此码（`error.details.cleanup_verified == true`，目标仍不存在） | `false`（事务内异常须先回滚，回滚失败走 `7`） | 保留 `stderr`，报 bug；不要重试写入（`init` 新建且 `cleanup_verified == true` 时：目标不存在，由用户决定是否重跑） |
 | `2` | `AUDIT_FINDINGS_P0` | `audit` 检出 ≥1 条达到 `--fail-on` 阈值的告警 | `false` | 逐条解释 `findings[]`（P0 优先），给出 `recommendation` |
 | `3` | `CONFLICT_REQUIRES_RESOLUTION` | 三方双边异值冲突，已阻断 | `false` | 展示 `conflicts[]` 三方对照（§2.10 模板），用户四选一后以 `--resolve` 重跑 |
 | `4` | `GUARDRAIL_BLOCKED` | 命中确定性护栏 | `false` | 解释 `blocked_by[]`（规则/级别/手册依据），给 `alternatives[]`；**不绕过** |
 | `5` | `NEEDS_CLARIFICATION` | 目标脚已占用 / 需人工确认 / 欠约束 | `false` | 用 `clarification_questions[]` 追问；不自拟默认值 |
 | `6` | `APPLY_FAILED_ROLLED_BACK` | 写入或写后校验失败，**已 100% 原子回滚并验签通过** | `false` | 告知"已回滚"（核对 `snapshot.rollback_verified == true`），说明 `error.code` 根因，修正后**从预览重来** |
-| `7` | `ROLLBACK_FAILED_CRITICAL` | 回滚验签失败 / 会话未确认销毁 / 残留文件 | `true`（可能脏） | **停止一切写入**；展示 `file_hashes_after.integrity_anomalies[]` 与 `snapshot.snapshot_dir`，提示人工按快照恢复，保留现场 |
+| `7` | `ROLLBACK_FAILED_CRITICAL` | 回滚验签失败 / 会话未确认销毁 / 残留文件（含 `init` 新建失败后临时文件或半成品目标残留，`snapshot` 为 `null`） | `true`（可能脏） | **停止一切写入**；展示 `file_hashes_after.integrity_anomalies[]` 与 `snapshot.snapshot_dir`，提示人工按快照恢复，保留现场 |
 | `8` | `DELEGATED_PLAN_FAILED_AFTER_COMMIT` | 仅 `sync`：已提交，委托计划生成/落盘失败 | `true` | 说明"固件补丁与基线已提交"；按 `delegated_plan_failures[]` 逐信号解释；修复后用 `sync` Dry-Run（带原 `--resolve`）重新取 `plan_id` |
 | `10` | `INVALID_INPUT_OR_SCHEMA` | 参数错误 / 未知子命令 / 路径冲突 / 计划过期或被篡改 / Schema 校验失败 | `false` | 按 `error.code` 修正参数；`STALE_PLAN_INPUT_CHANGED`、`PLAN_TAMPERED` → 回预览重新生成 `plan_id` |
 | `11` | `EDA_BRIDGE_UNAVAILABLE` | `lceda-pro` 缺失 / 版本 < 4.1.126 / 会话无法打开 | `false` | 检查 `LCEDA_PRO_BIN` 与 `lceda-pro doctor` |
@@ -288,7 +289,11 @@ description: <§2.2 的 description，≤ 500 字符>
 ### 3.5 受保护制品与"零写入"的判定口径
 
 - **受保护制品**（INTERFACES §1.1）：① `.eprj3` 入口文件及其整个工程目录树（`realpath` 后做目录包含校验）；② 实际解析并使用到的 `.enet` 文件；③ `firmware_pin_header` 及 `firmware_project_dir` 目录树；④ `pin_contract.yaml`；⑤ `--constraints-dir` 与 `configs/`。
-- **宿主判定零写入**：`writes_performed == false` **且** `file_hashes_before` 与 `file_hashes_after` 的 5 个度量字段（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等 **且** `file_hashes_after.integrity_anomalies == []`。外部验收脚本（D3/D4）仍须在进程外独立二次采集（INTERFACES §3.2 轨道 B，原始字节、不做 LF 归一化）。
+- **宿主判定零写入（按 `data.file_hashes_after` 的声明类型分两式，v1.0 审查修订 C2）**：先核 `writes_performed == false`，再：
+  - **Raw 型**（`audit` / `guardrail`：`file_hashes_after` 是 `RawIntegrityDigest`）：与 `file_hashes_before` 的**全部 6 个字段**（`hash_mode`、`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等；该类型**没有** `integrity_anomalies` 字段，宿主不得读取。
+  - **Post 型**（`sync` / `remap` / `init`：`file_hashes_after` 是 `PostFileHashes`）：与 `before` **共有的 5 个度量字段**（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等，且 `hash_mode == "raw_bytes"`、`integrity_anomalies == []`；**不得要求两个对象整体相等**（Post 型多一个字段，整体相等永远不成立）。
+  - 唯一合法的"不等"是 `init` 新建成功（`contract_sha256` 由 `null` 变为新基线哈希），此时 `writes_performed: true`，不属于零写入场景。
+  - 外部验收脚本（D3/D4）仍须在进程外独立二次采集（INTERFACES §3.2 轨道 B，原始字节、不做 LF 归一化）。
 
 ### 3.6 复用数据对象（字段级与 INTERFACES §2.5 一致）
 
@@ -331,7 +336,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | T-GUARD | `pincontract guardrail` | 确定性护栏预检与候选脚 | 只读 | `0`/`4`/`5`/`10`/`1` | §2.4 |
 | T-SYNC | `pincontract sync` | 硬件单边变更 → 固件补丁 + 基线；冲突裁决 | Dry-Run 只读 / `--apply --confirm` 写 | `0`/`3`/`4`/`5`/`6`/`7`/`8`/`10`/`11`/`12`/`1` | §2.2 |
 | T-REMAP | `pincontract remap` | 单信号换脚：预览出 Plan / 确认后写回 + 校验 + 回滚 | 预览只读（写计划缓存）/ `--apply --confirm --plan-id` 写 | `0`/`3`/`4`/`5`/`6`/`7`/`10`/`11`/`12`/`1` | §2.3 |
-| T-EDA | `scripts/phase0_repin_spike.py` | Phase 0 已验证的 headless 换脚 → 全量更新 PCB → 重开校验 → 回滚 驱动器 | 写**副本**工程（原件零改动） | `0`(PASS)/`1`(FAIL) | Phase 0 报告 + 脚本实测 |
+| T-EDA | `scripts/phase0_repin_spike.py` | Phase 0 已验证的 headless 换脚 → 全量更新 PCB → 重开校验 → 回滚 驱动器 | 写**副本**工程（原件零改动） | `0`(PASS)/`1`(FAIL 或脚本自身参数·环境检查失败)/`2`(argparse usage error) | Phase 0 报告 + 脚本实测 |
 
 ### 4.1 T-INIT `pincontract init`（基线初始化）
 
@@ -348,7 +353,8 @@ description: <§2.2 的 description，≤ 500 字符>
 | `--output <path>` | `string` | 否 | `./pin_contract.yaml` | **初始基线落盘路径**（不是报告路径）；结果仅输出到 `stdout` |
 | `--force` / `--confirm` | `boolean` | 否 | `false` | 目标已存在时必须同时传两者才覆写（先快照旧基线） |
 
-- **退出码**：`0`（新建：`status: "applied"`，`writes_performed: true`，**绝不触碰** `.eprj3` 与固件）；`10`（`CONTRACT_ALREADY_EXISTS` 未带 `--force --confirm`；`PROTECTED_OUTPUT_PATH`；`INVALID_EPRJ3_ENTRY_PATH`；网表发现失败）；`6`/`7`（`--force --confirm` 覆写失败时回滚/回滚失败）；`1`。
+- **写入方式与安全规则的关系**：新建模式是 R1（默认 Dry-Run）与 R2（写前快照）的**唯一显式例外**——目标不存在、无既有基线可破坏、无"前状态"可快照（`snapshot: null`），因此不要求 `--apply --confirm`；代价是必须以**临时文件 + 同目录原子 rename** 落盘，失败时**删除临时文件、保证目标路径不存在**（INTERFACES §2.5，v1.2）。
+- **退出码**：`0`（新建：`status: "applied"`，`writes_performed: true`，**绝不触碰** `.eprj3` 与固件）；`10`（`CONTRACT_ALREADY_EXISTS` 未带 `--force --confirm`；`PROTECTED_OUTPUT_PATH`；`INVALID_EPRJ3_ENTRY_PATH`；网表发现失败）；`6`/`7`（仅 `--force --confirm` 覆写模式：回滚 / 回滚失败）；`1`（新建写盘失败**且已清理**：`writes_performed: false`、`error.details.cleanup_verified == true`、`file_hashes_after.contract_sha256` 仍为 `null`、`integrity_anomalies == []`）；`7`（新建写盘失败**且清理失败**：临时文件或半成品目标残留，`integrity_anomalies` 含 `EXTRA_RESIDUAL_FILE`，`snapshot: null`，需人工清理）。新建模式不建快照、不返回 `Exit 6`。
 - **`data` 字段**：
 
 | 字段 | 类型 | 说明 |
@@ -362,7 +368,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | `snapshot` | `SnapshotStatus \| null` | 新建为 `null`；覆写模式为 `SnapshotStatus` |
 | `file_hashes_before` / `file_hashes_after` | `RawIntegrityDigest` / `PostFileHashes` | 入口/出口原始字节摘要（新建时 `before.contract_sha256` 为 `null`） |
 
-- **宿主必须检查**：`unmatched_*` 两个数组是否为空（非空要向用户说明）；`writes_performed == true` 仅因新建基线。
+- **宿主必须检查**：`unmatched_*` 两个数组是否为空（非空要向用户说明）；`writes_performed == true` 仅因新建基线；失败时 `Exit 1` 须同时满足 `cleanup_verified == true` 与目标不存在，`Exit 7` 停止并提示人工清理残留。
 - **示例**：`pincontract init --eprj3 hardware/demo.eprj3 --firmware-header firmware/main/board_pins.h --profile esp32_s3_n16r8 --output ./pin_contract.yaml`
 
 ### 4.2 T-AUDIT `pincontract audit`（跨层语义审计，纯只读）
@@ -512,7 +518,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | `--fixture-out <dir>` | `string` | 无 | 仅 `--mode export-netlist`：把产物复制到夹具目录（默认只写 `tmp/`） |
 | `--keep-session` | `flag` | 关 | 保留最后一个 headless 会话（默认关闭） |
 
-- **退出码**：`0` = PASS（`full`：`SUMMARY.json` 的 `stages.criteria` **12 条全 `true`**；`--inject-failure`：仅当 `injectedFailureRaised == true` 且回滚干净才 PASS）；`1` = FAIL。参数误用（如 `--fixture-out` 配非 `export-netlist`）直接 `SystemExit`。
+- **退出码**：`0` = PASS（`full`：`SUMMARY.json` 的 `stages.criteria` **12 条全 `true`**；`--inject-failure`：仅当 `injectedFailureRaised == true` 且回滚干净才 PASS）；`1` = FAIL，**或脚本自身的参数 / 环境检查失败**（`raise SystemExit("<msg>")`：消息在 `stderr`、退出码 `1`，如 `--fixture-out` 配非 `export-netlist`、`--lceda-bin` 不存在）；`2` = **argparse usage error**（非法 `--mode`、未知参数、缺值——标准 argparse 行为；2026-12-10 实测 `--mode bogus` / `--nope` / `--mode` 缺值均退出 `2`）。宿主在 W7 以"退出码 `0`"为唯一 PASS 判据，非 `0` 一律视为未通过并原样转述 `stderr`。
 - **输出**（`tmp/runs/<UTC时间戳>-repin-<mode>[-inject]/`，路径已 gitignore）：`SUMMARY.json`（顶层 `plan, runDir, mode, injectFailure, stages`；`stages` 含 `sessions, doctor, originalUntouched, workingCopy, stash, baseline, discover, planCheck, hashesBefore, repin, pcbSync, pcbPadDiff, hashesAfter, fileChanges, reopened, judgment, rollback, rollbackVerify, finalCopyHashes, finalCopyDiff, originalUntouchedFinal, criteria`）、`SUMMARY.md`、`calls.jsonl`（逐条 CLI argv/返回码/原始 stdout/耗时）、`callNN-*.json`、`stash/`。路径脱敏为 `<repo>`/`<sample>`/`<lceda-pro>`/`<home>`。
 - **12 条判据（键名固定）**：`oldPinDetached`、`newPinJoined`、`otherEndpointsUnchanged`、`unrelatedPadsUnchanged`、`unrelatedLinesUnchanged`、`expectedRatlineMarked`、`importChangesTrue`、`pcbSaveTrue`、`expectedProjectFilesChanged`、`padIndexComplete`、`rollbackClean`、`originalPristine`。
 - **写作用域**：仅 `tmp/`（及显式 `--fixture-out`）；原件样本开工/收工 15/15 哈希一致；写后哈希**不可跨轮次断言**（编辑器打时间戳），可断言的是"改前"与"回滚后"等于 `tests/fixtures/phase0/555-baseline.sha256`。
@@ -537,11 +543,11 @@ description: <§2.2 的 description，≤ 500 字符>
 
 > **标记约定（本节专用）**：✓ = 已对照宿主**源码或官方文档**核实（来源见末行，读取日期 2026-12-10）；🔶 = 来源未明或细节待核。四宿主**均未在本机实测**——本节不使用 ✅（✅ 在全文其他地方只表示"本机已实测并附证据"）；✓ 与 🔶 都必须由 T4.3 首次冒烟核对后才可改记为实测结果（`eval/hosts.md`）。
 
-### 5.1 可移植内核（四宿主共同满足，SKILL.md 只依赖这些）
+### 5.1 可移植内核（SKILL.md 只依赖第 1、2、4、5 条；第 3 条用户级根是候选而非内核保证）
 
 1. **格式**：目录 `pincontract/` + `SKILL.md`（YAML frontmatter `name` + `description`，正文 Markdown）。
 2. **项目级发现根**：Git 工作树根下 **`.agents/skills/pincontract/SKILL.md`**——Codex、Kimi Code、zcode、dsh **四者均默认扫描**（§5.2 表）。
-3. **用户级发现根**：优先 `~/.agents/skills/pincontract/`——Codex ✓、zcode ✓ 直接扫描；dsh 扫描 `<agentsHome>/skills`（🔶 默认是否为 `~/.agents` 待核）；Kimi 通用组按 `~/.config/agents/skills/` → `~/.agents/skills/` **取第一个存在的目录**（安装脚本按此规则选落点，§5.3）。
+3. **用户级根不是四宿主共同内核，只是候选 / 默认回退安装根**：默认回退 `~/.agents/skills/pincontract/`——Codex ✓、zcode ✓ 直接扫描；Kimi ✓ 通用组按 `~/.config/agents/skills/` → `~/.agents/skills/` **取第一个存在的目录**（安装脚本按此规则选落点，§5.3）；dsh 扫描 `<agentsHome>/skills`，其默认值是否为 `~/.agents` 🔶 **待 T4.3 确认**——确认前对 dsh 只能承诺项目级 `.agents/skills/`（第 2 条），用户级由安装脚本 `--brand-dirs` 补装 `<dshHome>/skills/`。
 4. **渐进披露**：宿主启动只把 `name` + `description` 注入上下文，命中后再读正文 → description 必须 ≤ 500 字符且触发词前置（§2.2）。
 5. **调用方式**：宿主通过 shell 运行 `pincontract ...`，只读 `stdout` 的 1 个 JSON；退出码语义与宿主无关。
 
@@ -563,7 +569,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | 场景 | 动作 | 目标 |
 | :--- | :--- | :--- |
 | 在本仓库开发/自测 | **无需安装**：规范位置就在 `.agents/skills/pincontract/` | 四宿主打开本仓库即发现 |
-| 用户工程（全局） | `python scripts/install_skill.py --scope user` → 复制（默认）或 `--link`；落点按 Kimi 规则取 `~/.config/agents/skills/` → `~/.agents/skills/` 中**第一个已存在**的目录，都不存在则用 `~/.agents/skills/` | `~/.agents/skills/pincontract/`（四宿主通用；Kimi 已有 `~/.config/agents/skills/` 时装到那里） |
+| 用户工程（全局） | `python scripts/install_skill.py --scope user` → 复制（默认）或 `--link`；落点按 Kimi 规则取 `~/.config/agents/skills/` → `~/.agents/skills/` 中**第一个已存在**的目录，都不存在则用 `~/.agents/skills/` | `~/.agents/skills/pincontract/`（Codex / zcode / Kimi 已核实；Kimi 已有 `~/.config/agents/skills/` 时装到那里；dsh `<agentsHome>` 默认待 T4.3，不一致时 `--brand-dirs` 补装 `<dshHome>/skills/`） |
 | 用户工程（按工程固定版本） | `python scripts/install_skill.py --scope project --cwd <project>` | `<project>/.agents/skills/pincontract/`（批量跑测固定版本用） |
 | 某宿主版本不扫 `.agents/`（🔶 冒烟发现时） | `--brand-dirs` 追加复制到该宿主品牌目录 | `~/.codex/skills/`、`~/.kimi/skills/`、`~/.zcode/skills/`、`~/.dsh/skills/` |
 | 兜底 | 在目标工程 `AGENTS.md` 加一行入口："引脚契约任务请读取 `.agents/skills/pincontract/SKILL.md`" | Codex 与 Kimi Code 都读 `AGENTS.md` 🔶；zcode/dsh 以各自上下文文件为准 🔶 |
@@ -635,3 +641,4 @@ Phase 0 实测"注入失败 → 100% 原子回滚 → 重开读回与基线逐�
 | 11 | 根 `AGENTS.md` / `README.md` / `src/README.md` / `scripts/README.md` / `docs/TEST_PLAN.md` 仍含"AI 编排层 / `src/agent/` / 大模型 API Key / `scripts/lceda_js/` / 模型跑测"等旧表述，需后续 PR 同步（本 PR 只改 `docs/` 的 PRD / ARCHITECTURE / INTERFACES / SKILL_SPEC / TASKS） | `TODO` | T5.0 |
 | 12 | `pin_contract.schema.json` 尚未落位（PR #5 只交付 `mcu_constraints.schema.json`）；`configs/` 下出现 `pin_contract*.yaml` 前 CI 不会报缺 | `TODO` | T1.3 |
 | 13 | 规则 3 `ESP32S3_PIN_UNAVAILABLE` 拆出独立 `findings[].category = "PIN_UNAVAILABLE"`（须先改 `mcu_constraints.schema.json` 的 `const`，再改 INTERFACES §2.1 与本文 §3.6） | `TODO` | T1.4 |
+| 14 | `init` 新建模式的"临时文件 + 原子 rename + 失败清理"契约（INTERFACES §2.5、本文 §4.1）尚未实现，含 `Exit 1 cleanup_verified` 与 `Exit 7 EXTRA_RESIDUAL_FILE` 两条路径的单测 | `TODO` | T1.3 |
