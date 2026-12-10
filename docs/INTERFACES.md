@@ -1,8 +1,9 @@
 # INTERFACES.md — PinContract 接口与数据契约规范（SSOT）
 
-> **文档状态**：v1.1（已根据 PR #1 审查意见完成字段级闭环修订，下游四条实现车道唯一接口真相源，严格遵循「先契约后实现」规则）  
-> **适用范围**：CLI 子命令契约、`pin_contract.yaml` Schema、ESP32-S3 芯片约束库 YAML Schema、`lceda-pro` 4.1.126+ 桥接协议、`include/` 头文件宏规范及 Agent Tool Calling 边界。  
-> **变更铁律**：任何下游车道修改字段名、类型、退出码或桥接命令前，必须先更新本文档并同步评审。
+> **文档状态**：v1.2（Skill 形态定稿：移除自调模型编排残留、`remap` 预览改由宿主解析意图、§7 改为宿主调用边界、§5/§8 回填 Phase 0 实测；字段级 SSOT，下游实现车道唯一接口真相源，严格遵循「先契约后实现」规则）  
+> **适用范围**：CLI 子命令契约、`pin_contract.yaml` Schema、ESP32-S3 芯片约束库 YAML Schema、`lceda-pro` 4.1.126+ 桥接协议、`include/` 头文件宏规范及**宿主助手（Codex / Kimi Code / zcode / dsh）调用边界**。  
+> **变更铁律**：任何下游车道修改字段名、类型、退出码或桥接命令前，必须先更新本文档并同步评审；面向宿主的提炼视图 [SKILL_SPEC.md](./SKILL_SPEC.md) §3/§4 必须在同一 PR 内同改。  
+> **v1.1 → v1.2 变更清单**：① 删除 `audit --no-llm`（`audit` 恒为纯确定性）；② 退出码 `13` 改为**保留未用**；③ `remap` 预览模式改为**必填 `--signal`**，`--request` 降为可选原话记录（新增 `plan.request_text`，不参与 `plan_id`），`--target-pin auto` 仅由工具挑选；④ 定义 `plan.candidate_pins[]` 元素结构（同 `alternatives[]`）；⑤ 新增 `pincontract --help` 作为唯一非 JSON 输出例外；⑥ §5.2 原子脚本名对齐 Phase 0 实测、§8 回填；⑦ §7 由「AI 编排层 Tool Calling」改为「宿主调用边界」；⑧ **按 [PR #5](https://github.com/foxxo1001/PinContract/pull/5) 约束库数据对账**：§4 与 §4.3 规则 5 的 Octal PSRAM 占用脚由「GPIO35~37」回填为 **GPIO33~GPIO37**（datasheet 实际占用，为原范围的超集）；⑨ §4.3 `rules[].scope_target` 枚举补入 `audit_topology`（规则 10/11 已在用，Schema 已收录）；⑩ §4.2 补 `extends` 对 `rules` / `default_locked_pins` / `power_ground_nets.protected_patterns` 的合并语义，并注明 `replace_dedicated_functions` 为**预留键、当前 Schema 不接受**；⑪ §2.1 注明规则 3 `ESP32S3_PIN_UNAVAILABLE` 当前 `category` 落 `LOCKED_PIN_VIOLATION`（与 Schema `const` 一致，以 `rule_id` 区分；拆分 `PIN_UNAVAILABLE` 列为 TODO）；⑫ **（PR #6 审查 C1）** §2.5 为 `init` **新建**模式写清写入契约：它是唯一不经 `--apply --confirm` 的写入，无既有基线可快照（`snapshot: null`），改为临时文件 + 同目录原子 rename，失败清理后 `Exit 1`（`cleanup_verified`）、残留 `Exit 7`（`EXTRA_RESIDUAL_FILE`），不走 `Exit 6`；⑬ **（C2）** §2.5 零写入断言按 `file_hashes_after` 声明类型分两式：Raw 型（`audit`/`guardrail`）比全部 6 字段，Post 型（`sync`/`remap`/`init`）比共有 5 个度量字段并另查 `integrity_anomalies`，不得要求整体相等；⑭ **（W1）** `pincontract --help` 的"唯一非 JSON 例外"限定为默认/JSON 调用（显式 `--format markdown` 另当别论）。
 
 ---
 
@@ -24,7 +25,7 @@
   - `pin_contract.yaml` 基线文件路径；
   - `--constraints-dir`（默认 `configs/mcu/`）及 `configs/` 下配置文件。
 - **路径校验规则**。候选与上述集合的每个条目均按 `realpath` 解析（待创建路径先解析已存在的祖先），再按文件系统规则逐路径分量比较。候选与任一条目重合或落入受保护目录树即视为重叠。候选为目录时，包含任一受保护条目也视为重叠。
-- **全局参数**（`audit` / `sync` / `remap` / `guardrail` 共享；`init` 专属规则见 §2.5）：
+- **全局参数**（`audit` / `sync` / `remap` / `guardrail` 共享；`init` 专属规则见 §2.5）。另：除**显式** `--format markdown`（`stdout` 为 Markdown 报告）外，任何调用的 `stdout` 都恰好是 1 个 JSON；在此默认/JSON 调用下，`pincontract --help` 是**唯一非 JSON 输出例外**（用法走 `stdout`、退出码 `0`、不触碰任何制品），供宿主做环境自检（v1.2 新增）：
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :---: | :--- | :--- |
@@ -43,18 +44,18 @@
 | 退出码 | 常量名 | 含义 | 允许的受保护制品写入条件 |
 | :---: | :--- | :--- | :--- |
 | `0` | `OK` | 执行成功（`audit` 无超阈值告警；`sync`/`remap` Dry-Run 产出计划或确认写入并全量验签通过；`guardrail` 判定 `ALLOW`；`init` 成功写出初始基线） | 仅以下两类显式操作允许 `writes_performed: true`：<br>1) `sync` / `remap` 传入 `--apply --confirm` 且全部校验通过；<br>2) `init` 写出目标 `pin_contract.yaml`（新建或 `--force --confirm` 覆写，绝不触碰 `.eprj3` 与固件）。其余场景恒为 `false` |
-| `1` | `INTERNAL_ERROR` | 未捕获内部异常 | `false`（事务内的异常须先回滚，回滚失败返回 `Exit 7`） |
+| `1` | `INTERNAL_ERROR` | 未捕获内部异常；亦用于 `init` **新建**写盘失败但临时文件已清理、目标仍不存在的情形（`error.details.cleanup_verified == true`，见 §2.5） | `false`（事务内的异常须先回滚，回滚失败返回 `Exit 7`；`init` 新建失败须先清理，清理失败返回 `Exit 7`） |
 | `2` | `AUDIT_FINDINGS_P0` | `audit` 检出至少 1 条达到 `--fail-on` 阈值的告警（默认 `P0`） | `false`（强制零写入） |
 | `3` | `CONFLICT_REQUIRES_RESOLUTION` | 检出三方双边异值冲突（`CONFLICT_DIVERGED`），已阻断自动覆盖等待裁决 | `false`（强制零写入） |
 | `4` | `GUARDRAIL_BLOCKED` | 命中确定性护栏（锁定脚、电源/地、芯片物理非法约束等），已硬拦截 | `false`（强制零写入） |
 | `5` | `NEEDS_CLARIFICATION` | 目标引脚已占用、需人工确认或需求欠约束，停止写入并主动追问 | `false`（强制零写入） |
 | `6` | `APPLY_FAILED_ROLLED_BACK` | 写入或写后校验（CLI / ERC / PCB / 编译）失败，已销毁 EDA 会话、完成 100% 原子回滚并经逐文件原始字节 SHA-256 验签通过 | `false`（受保护磁盘状态与写前 100% 一致） |
-| `7` | `ROLLBACK_FAILED_CRITICAL` | 写入失败且原子回滚验签失败、存在多余残留文件或无法确认 EDA 会话已销毁（最高危异常，需人工按快照恢复） | 可能处于部分修改/脏状态（`writes_performed: true`） |
+| `7` | `ROLLBACK_FAILED_CRITICAL` | 写入失败且原子回滚验签失败、存在多余残留文件或无法确认 EDA 会话已销毁（最高危异常，需人工按快照恢复；含 `init` 新建失败后临时文件/半成品目标残留——`integrity_anomalies` 记 `EXTRA_RESIDUAL_FILE`，`snapshot` 为 `null`，需人工清理） | 可能处于部分修改/脏状态（`writes_performed: true`） |
 | `8` | `DELEGATED_PLAN_FAILED_AFTER_COMMIT` | `sync --apply --confirm` 已提交，至少一项委托计划未能生成或落盘 | `true`（固件补丁与基线已按批次提交，见 §2.2） |
 | `10` | `INVALID_INPUT_OR_SCHEMA` | CLI 参数错误、未知子命令、路径冲突（如 `PROTECTED_OUTPUT_PATH`）、目标已存在未授权覆盖、计划输入过期、缺失/歧义文件或 YAML/JSON Schema 校验失败 | `false`（强制零写入） |
 | `11` | `EDA_BRIDGE_UNAVAILABLE` | `lceda-pro` 缺失、版本 `< 4.1.126`、桥接服务不可达或会话无法打开 | `false`（强制零写入） |
 | `12` | `TOOLCHAIN_UNAVAILABLE` | 固件编译/语法验证工具链不可用（且未显式指定可用替代模式） | `false`（强制零写入） |
-| `13` | `LLM_PROVIDER_ERROR` | 大模型 API 未配置、调用失败、超时或结构化输出校验失败 | `false`（强制零写入） |
+| `13` | `LLM_PROVIDER_ERROR` | **保留未用**。v1.1 为「大模型 API 未配置、调用失败、超时或结构化输出校验失败」；v1.2 起 PinContract 不自调任何模型（推理归宿主助手），任何子命令均不再返回 `13`，仅为兼容旧测试保留码位 | — |
 
 ### 1.3 统一 stdout JSON 顶层包络（Response Envelope）与按退出码合法组合
 
@@ -63,7 +64,7 @@
 | 字段名 | 类型 | 必填 | 说明 |
 | :--- | :--- | :---: | :--- |
 | `schema_version` | `string` | 是 | 固定 `"1.0"` |
-| `command` | `enum` | 是 | `"audit"` \| `"sync"` \| `"remap"` \| `"guardrail"` \| `"init"` \| `"unknown"`（未知子命令或顶层参数解析失败时为 `"unknown"`） |
+| `command` | `enum` | 是 | `"audit"` \| `"sync"` \| `"remap"` \| `"guardrail"` \| `"init"` \| `"unknown"`（未知子命令或顶层参数解析失败时为 `"unknown"`；默认/JSON 调用下 `pincontract --help` 为唯一不输出 JSON 的例外，显式 `--format markdown` 时 `stdout` 为 Markdown，见 §1.1） |
 | `status` | `enum` | 是 | `"ok"` \| `"findings"` \| `"dry_run"` \| `"applied"` \| `"blocked"` \| `"conflict"` \| `"needs_clarification"` \| `"rolled_back"` \| `"error"` |
 | `exit_code` | `integer` | 是 | 与进程实际退出码完全一致 |
 | `timestamp` | `string` | 是 | ISO-8601 带时区时间戳，如 `"2026-12-07T13:30:00+08:00"` |
@@ -83,9 +84,9 @@
 | `4` | `"blocked"` | `false` | 完整子命令 Schema（含 `blocked_by`/`changes`） | 非 `null`（`code: "GUARDRAIL_BLOCKED"`） |
 | `5` | `"needs_clarification"` | `false` | 完整子命令 Schema（`clarification_questions` 非空） | 非 `null`（`code: "NEEDS_CLARIFICATION"`） |
 | `6` | `"rolled_back"` | `false` | 完整 `sync`/`remap`/`init` Schema（`snapshot.rollback_verified == true`；`file_hashes_after` 的 4 项哈希字段及 `eprj3_file_count` 与 `file_hashes_before` 逐项相等，且 `file_hashes_after.integrity_anomalies == []`，见 §2.5） | 非 `null`（写明触发回滚的根因 `code`） |
-| `7` | `"error"` | `true`（磁盘可能已脏） | 完整回滚诊断 Schema（含 `snapshot` 与 `PostFileHashes` 实测哈希及 `integrity_anomalies`，见 §2.5） | 非 `null`（`code: "ROLLBACK_FAILED_CRITICAL"`） |
+| `7` | `"error"` | `true`（磁盘可能已脏） | 完整回滚诊断 Schema（含 `snapshot` 与 `PostFileHashes` 实测哈希及 `integrity_anomalies`，见 §2.5；`init` 新建模式下 `snapshot` 为 `null`，以 `integrity_anomalies` 的 `EXTRA_RESIDUAL_FILE` 为准） | 非 `null`（`code: "ROLLBACK_FAILED_CRITICAL"`） |
 | `8` | `"error"` | `true` | 仅 `sync`，返回完整 `data`（`mode: "apply"`、`snapshot.status: "COMMITTED"`、`delegated_plan_failures` 非空，见 §2.2） | 非 `null`（`code: "DELEGATED_PLAN_FAILED_AFTER_COMMIT"`，`details.contract_path` 为已提交基线的绝对 POSIX 路径） |
-| `10` / `11` / `12` / `13` / `1` | `"error"` | `false`（`Exit 1` 若在事务内须先回滚） | **最小错误上下文对象**（如 `{ "missing_path": "..." }`、`{ "raw_subcommand": "..." }` 或 `{}`），不强制子命令完整业务字段 | 非 `null`（明确具体 `code` 与 `details`） |
+| `10` / `11` / `12` / `13`（保留未用） / `1` | `"error"` | `false`（`Exit 1` 若在事务内须先回滚） | **最小错误上下文对象**（如 `{ "missing_path": "..." }`、`{ "raw_subcommand": "..." }` 或 `{}`），不强制子命令完整业务字段 | 非 `null`（明确具体 `code` 与 `details`） |
 
 #### 缺失输入与未知子命令 JSON 输出示例
 
@@ -152,9 +153,10 @@
 | `--profile <string>` | `string` | 否 | 取 `baseline.mcu.profile` | 覆盖芯片约束 profile |
 | `--export-netlist` | `boolean` | 否 | `false` | 是否先通过 `lceda-pro` 在工程临时副本中导出最新 `.enet`（严禁写回原工程目录） |
 | `--fail-on <level>` | `enum` | 否 | `P0` | 触发退出码 `2` 的最低告警等级：`P0` \| `P1` \| `P2` \| `none` |
-| `--no-llm` | `boolean` | 否 | `false` | 跳过 AI 摘要润色，仅输出纯确定性结果（CI/纯工具测试使用） |
 
-**可能退出码**：`0`、`2`、`10`、`11`（仅 `--export-netlist` 时）、`13`（仅启用 LLM 且调用失败时）、`1`。  
+**无模型参数**：v1.2 起 `audit` **恒为纯确定性**（v1.1 的 `--no-llm` 已删除）；PinContract 不调用任何模型，自然语言解释由宿主助手基于 `stdout` JSON 生成。
+
+**可能退出码**：`0`、`2`、`10`、`11`（仅 `--export-netlist` 时）、`1`。  
 **写入约束**：`writes_performed` 恒为 `false`。
 
 **`data` 字段级 Schema**（仅 `Exit 0` / `Exit 2` 适用；错误退出码见 §1.3 组合矩阵）：
@@ -174,7 +176,7 @@
 | `findings` | `array<Finding>` | 是 | 全部检出的确定性问题列表（健康基线应无 `P0`） |
 | `findings[].finding_id` | `string` | 是 | 确定性 ID，如 `"FND-001"` |
 | `findings[].severity` | `enum` | 是 | `"P0"` \| `"P1"` \| `"P2"` |
-| `findings[].category` | `enum` | 是 | `"SYNC_DRIFT"` \| `"THREE_WAY_CONFLICT"` \| `"STRAPPING_PIN"` \| `"FLASH_PSRAM_RESERVED"` \| `"USB_JTAG_CONFLICT"` \| `"ADC2_WIFI_CONFLICT"` \| `"INPUT_ONLY_OUTPUT"` \| `"BUS_TOPOLOGY"` \| `"LOCKED_PIN_VIOLATION"` \| `"POWER_NET_VIOLATION"` \| `"ORPHAN_SIGNAL"` |
+| `findings[].category` | `enum` | 是 | `"SYNC_DRIFT"` \| `"THREE_WAY_CONFLICT"` \| `"STRAPPING_PIN"` \| `"FLASH_PSRAM_RESERVED"` \| `"USB_JTAG_CONFLICT"` \| `"ADC2_WIFI_CONFLICT"` \| `"INPUT_ONLY_OUTPUT"` \| `"BUS_TOPOLOGY"` \| `"LOCKED_PIN_VIOLATION"` \| `"POWER_NET_VIOLATION"` \| `"ORPHAN_SIGNAL"`。注：规则 3 `ESP32S3_PIN_UNAVAILABLE`（引脚不存在 / 模组未引出）当前也落 `LOCKED_PIN_VIOLATION`，与 `configs/schemas/mcu_constraints.schema.json` 的 `const` 一致，消费方以 `rule_id` 区分；拆出独立类别 `PIN_UNAVAILABLE` 列为 TODO（须先改 Schema `const`，见 [TASKS.md](./TASKS.md) T1.4） |
 | `findings[].signal_id` | `string \| null` | 是 | 关联信号 ID |
 | `findings[].rule_id` | `string` | 是 | 命中的约束库或状态机规则 ID（如 `"ESP32S3_STRAPPING_PIN"`） |
 | `findings[].message` | `string` | 是 | 中文问题描述 |
@@ -275,7 +277,7 @@
 
 **两种互斥调用模式、缓存落点与参数规则**：
 1. **预览模式（默认，不传 `--apply`）**：
-   - 必填 `--request <text>` 或 `--signal <signal_id>`（可同时提供）；可选 `--target-pin <GPIOx|auto>`；
+   - **必填 `--signal <signal_id>`**（v1.2：自然语言由宿主助手解析为结构化参数，工具不解析自然语言）；可选 `--request <text>`（仅记录用户原话，写入计划文件与 `data.plan.request_text`，**不参与 `plan_id`**）；可选 `--target-pin <GPIOx|auto>`（`auto` 时由**工具**从 `plan.candidate_pins`（`gpio_num` 升序）取首个合法且空闲的脚）；
    - **禁止**传入 `--plan-id`、`--plan-file` 或 `--confirm`（同时传入返回 `Exit 10` `INVALID_INPUT_OR_SCHEMA`）；
    - 若目标信号当前处于三方双边异值冲突（`CONFLICT_DIVERGED`），直接阻断并返回 `Exit 3`（`status: "conflict"`，`data.conflicts` 非空，`plan`/`plan_id`/`plan_file` 均为 `null`，零写入）；
    - 通过确定性 Guardrail 后，计算确定性 `plan_id`，按 §5.4 的 `resolve_plan_cache_dir()` 将计划持久化至 `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json`。缓存与 §1.1 的受保护制品路径集合隔离，`writes_performed` 为 `false`。
@@ -291,14 +293,14 @@
 
 | 参数 | 类型 | 适用模式 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :--- | :---: | :--- | :--- |
-| `--request <text>` | `string` | 仅预览 | 与 `--signal` 二选一 | `null` | 自然语言换脚指令（如“将 STATUS_LED 从 GPIO45 移到安全空闲脚”） |
-| `--signal <signal_id>` | `string` | 仅预览 | 与 `--request` 二选一 | `null` | 结构化指定单个待换脚信号 ID |
-| `--target-pin <pin>` | `string` | 仅预览 | 否 | `"auto"` | 目标引脚（如 `"GPIO12"` 或 `"auto"` 由工具+模型从合法空闲脚挑选） |
+| `--signal <signal_id>` | `string` | 仅预览 | **是** | — | 结构化指定单个待换脚信号 ID（宿主已把自然语言解析为此） |
+| `--request <text>` | `string` | 仅预览 | 否 | `null` | 用户原话，仅作记录（如「将 STATUS_LED 从 GPIO45 移到安全空闲脚」）：写入计划文件与 `data.plan.request_text`，不解析、不参与 `plan_id` |
+| `--target-pin <pin>` | `string` | 仅预览 | 否 | `"auto"` | 目标引脚（如 `"GPIO12"`；`"auto"` 由**工具**从 `candidate_pins`（`gpio_num` 升序）取首个合法且空闲脚，宿主可据 `plan.candidate_pins` 与用户改选后重跑预览） |
 | `--apply` | `boolean` | 仅执行 | 执行必填 | `false` | 切换到执行写回模式 |
 | `--confirm` | `boolean` | 仅执行 | 执行必填 | `false` | 显式确认标记，必须与 `--apply --plan-id` 联用 |
 | `--plan-id <id>` | `string` | 仅执行 | 执行必填 | `null` | 预览阶段（或 `sync --resolve`）产出的 16 位十六进制确定性计划 ID |
 | `--plan-file <path>` | `string` | 仅执行 | 否 | `<PLAN_CACHE_DIR>/<contract_bucket>/<plan_id>.json` | 显式指定计划 JSON 路径，按 §5.4 校验与 §1.1 受保护制品路径集合的重叠情况 |
-| `--headless` | `boolean` | 仅执行 | 否 | `false` | 透传给 `lceda-pro open --headless`（以 Phase 0 Spike 实测为准） |
+| `--headless` | `boolean` | 仅执行 | 否 | `false` | 透传给 `lceda-pro open --headless`。✅ Phase 0 已实测 `--headless true` 全链路可用（入库 8 个会话零可见窗口，见 [PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md) §0）；[SKILL_SPEC.md](./SKILL_SPEC.md) §2.7 的 W6 固定传入 |
 | `--verify-mode <mode>` | `enum` | 仅执行 | 否 | `auto` | 固件编译校验模式：`auto` \| `idf_build` \| `syntax_only` |
 
 **`plan_id` 确定性生成规范（精确字段投影与路径基准）**：
@@ -342,10 +344,10 @@
 - **投影与排除硬规则**：
   - `plan_canonical.input_hashes` 从 `plan.input_hashes`（类型为 `RawIntegrityDigest`）中**仅投影** `contract_sha256`、`eprj3_tree_sha256`、`netlist_sha256`、`firmware_header_sha256` 这 4 个摘要键，**显式剔除** `hash_mode` 与 `eprj3_file_count`（禁止直接将完整的 `RawIntegrityDigest` 对象序列化）；
   - `plan_canonical.affected_fw` 从 `plan.affected_fw` 中**仅投影** `file`、`macro`、`old_value`、`new_value`、`style`，**显式剔除** `unified_diff`；
-  - **显式排除** `plan.rationale`、`plan.candidate_pins`、`timestamp`、`duration_ms`；`affected_hw.endpoints` 按 UTF-8 字典序升序排列；`plan.candidate_pins` 展示顺序按 `gpio_num` 整数升序排列；
+  - **显式排除** `plan.rationale`、`plan.request_text`、`plan.candidate_pins`、`timestamp`、`duration_ms`；`affected_hw.endpoints` 按 UTF-8 字典序升序排列；`plan.candidate_pins` 展示顺序按 `gpio_num` 整数升序排列；
   - 序列化：`plan_canonical` 按 §3.2 规范 JSON（UTF-8、`sort_keys=true`、`separators=(",", ":")`、`ensure_ascii=false`）序列化后取 SHA-256，全长 64 位存入计划文件 `plan_sha256`，前 16 位小写十六进制作为 `plan_id`。
 
-**可能退出码**：`0`、`3`、`4`、`5`、`6`、`7`、`10`、`11`、`12`、`13`、`1`。
+**可能退出码**：`0`、`3`、`4`、`5`、`6`、`7`、`10`、`11`、`12`、`1`（`13` 保留未用，v1.2 起不会出现）。
 
 **`data` 字段级 Schema**：
 
@@ -356,7 +358,7 @@
 | `plan_file` | `string \| null` | 是 | 持久化计划文件 POSIX 路径（位于受保护目录树外的 `<PLAN_CACHE_DIR>`）；`Exit 3/4/5` 时为 `null` |
 | `conflicts` | `array<ConflictRecord>` | 是 | 双边冲突三方对照表，条目结构严格复用 §2.2 `ConflictRecord`（`{ signal_id, base, hw, fw, allowed_resolutions }`）。无冲突时为 `[]`；返回 `Exit 3`（`status: "conflict"`）时**必须非空** |
 | `guardrail_result` | `GuardrailData` | 是 | 确定性护栏判定结果（结构同 §2.4） |
-| `plan` | `object \| null` | 是 | `Exit 3/4/5` 时为 `null`；合法时包含：`signal_id`、`from_pin`、`to_pin`、`net`、`bus`、`role`、`rationale`（展示文案，不参与 `plan_id`）、`candidate_pins`（按 `gpio_num` 升序）、`input_hashes`（`RawIntegrityDigest`，计算 `plan_id` 时按上方 4 键投影）、`affected_hw`（`{ eprj3_path (相对 contract_dir), sheet, mcu_designator, net, endpoints[] }`）、`affected_fw`（`{ file (相对 contract_dir), macro, old_value, new_value, style, unified_diff }`） |
+| `plan` | `object \| null` | 是 | `Exit 3/4/5` 时为 `null`；合法时包含：`signal_id`、`from_pin`、`to_pin`、`net`、`bus`、`role`、`rationale`（展示文案，不参与 `plan_id`）、`request_text`（`string \| null`，v1.2 新增：预览时 `--request` 的原话记录，不参与 `plan_id`）、`candidate_pins`（按 `gpio_num` 升序；元素结构同 §2.4 `alternatives[]`：`{ mcu_pin, gpio_num, reason, caveats[] }`，v1.2 定义）、`input_hashes`（`RawIntegrityDigest`，计算 `plan_id` 时按上方 4 键投影）、`affected_hw`（`{ eprj3_path (相对 contract_dir), sheet, mcu_designator, net, endpoints[] }`）、`affected_fw`（`{ file (相对 contract_dir), macro, old_value, new_value, style, unified_diff }`） |
 | `eda_execution` | `object \| null` | 是 | Dry-Run 或拦截/冲突时为 `null`；Apply 时包含：`lceda_version`、`session_ids[]`、`steps[]`、`netlist_verification`（`old_pin_disconnected`, `new_pin_connected`, `other_endpoints_unchanged`, `unrelated_tracks_unchanged`, `diff_summary`）、`erc_check`（`reopened`, `passed`, `new_unexpected_errors[]`, `raw_report_path`）、`pcb_check`（`reopened`, `passed`, `new_unexpected_drc[]`, `expected_unrouted_ratsnest: [{ net, from, to, label: "待布线（Expected Unrouted）" }]`, `raw_report_path`） |
 | `fw_verification` | `object \| null` | 是 | `{ "patched": boolean, "mode": "idf_build"\|"syntax_only", "command": string, "exit_code": int, "passed": boolean, "log_excerpt": string }` |
 | `snapshot` | `SnapshotStatus \| null` | 是 | 快照与回滚验签状态（见 §2.5） |
@@ -499,10 +501,10 @@
   - `--eprj3 <path>`（必填，必须指向 `.eprj3` 入口文件，与 §3.1/§3.1.1 保持一致；传入目录或不存在文件返回 `Exit 10` `INVALID_EPRJ3_ENTRY_PATH`）、`--netlist <path>`（可选，显式指定 `.enet` 路径）、`--firmware-header <path>`（必填）、`--mcu-designator <U1>`（默认 `U1`）、`--profile <string>`（必填，如 `esp32_s3_n16r8`）、`--output <path>`（默认 `./pin_contract.yaml`，**特指初始基线落盘路径，而非报告导出路径**；`init` 的 JSON/Markdown 结果仅输出到 `stdout`）、`--force`（默认 `false`）、`--confirm`（默认 `false`）。
   - **受保护路径拦截**。按 §1.1 的完整受保护制品路径集合校验 `--output`，其中目标基线自身是否可写按下方新建及覆盖规则判断。与集合中的其他条目重叠时立即拒绝且零写入，返回 `Exit 10`（`PROTECTED_OUTPUT_PATH`）。
   - **新建 vs 覆盖条件与退出码**：
-    - 目标 `pin_contract.yaml` **不存在**：直接写出初始基线并返回 `Exit 0`（`status: "applied"`, `writes_performed: true`），绝不修改 `.eprj3` 与固件。
+    - 目标 `pin_contract.yaml` **不存在**（新建模式）：写出初始基线并返回 `Exit 0`（`status: "applied"`, `writes_performed: true`），绝不修改 `.eprj3` 与固件。**这是唯一不经 `--apply --confirm` 的写入**——没有既有基线可破坏，也没有"前状态"可快照（故 `snapshot: null`），因此以**临时文件 + 同目录原子 rename** 落盘（v1.2 明确，PR #6 审查 C1）：rename 成功才算写出；写盘失败则**删除临时文件、保证目标路径不存在**后返回 `Exit 1`（`writes_performed: false`，`file_hashes_after.contract_sha256` 仍为 `null`、`integrity_anomalies: []`，`error.details` 含 `cleanup_verified: true` 与 `target_path`）；若清理失败（临时文件或半成品目标残留）返回 `Exit 7`（`writes_performed: true`，`integrity_anomalies` 记 `EXTRA_RESIDUAL_FILE` 指向残留路径，`snapshot: null`，需人工清理）。新建模式不建快照、不返回 `Exit 6`。
     - 目标 `pin_contract.yaml` **已存在**且未同时传 `--force --confirm`：拒绝覆盖且零写入，返回 **`Exit 10`（`CONTRACT_ALREADY_EXISTS`）**。
     - 目标 `pin_contract.yaml` **已存在**且同时传 `--force --confirm`：先为旧 `pin_contract.yaml` 建快照再覆写；成功返回 `Exit 0`（`writes_performed: true`）；写盘失败则回滚旧基线并返回 `Exit 6`（回滚失败返 `Exit 7`）。
-- **`data` 字段**：`contract_path`、`overwritten`（bool）、`signals_bound`（int）、`unmatched_hw_pins`（string[]）、`unmatched_fw_macros`（string[]）、`baseline_hashes`（语义基线哈希）、`snapshot`（`SnapshotStatus | null`，必填；新建模式为 `null`，`--force --confirm` 覆写模式为 `SnapshotStatus`，用于 `Exit 6/7` 回滚报告）、`file_hashes_before`（`RawIntegrityDigest`）、`file_hashes_after`（`PostFileHashes`）。
+- **`data` 字段**：`contract_path`、`overwritten`（bool）、`signals_bound`（int）、`unmatched_hw_pins`（string[]）、`unmatched_fw_macros`（string[]）、`baseline_hashes`（语义基线哈希）、`snapshot`（`SnapshotStatus | null`，必填；新建模式恒为 `null`——含新建失败的 `Exit 1`/`Exit 7`，`--force --confirm` 覆写模式为 `SnapshotStatus`，用于 `Exit 6/7` 回滚报告）、`file_hashes_before`（`RawIntegrityDigest`）、`file_hashes_after`（`PostFileHashes`）。
 
 #### 复用对象 `RawIntegrityDigest`（原始字节零写入/写前摘要）
 ```json
@@ -516,8 +518,10 @@
 }
 ```
 
+- **零写入断言（Raw 型，v1.2 明确）**：`audit` / `guardrail` 的 `file_hashes_after` 也是本类型，须与 `file_hashes_before` 的**全部 6 个字段**（`hash_mode`、`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等；本类型**没有** `integrity_anomalies` 字段，消费方不得读取。
+
 #### 复用对象 `PostFileHashes`（`sync` / `remap` / `init` 写后与回滚实测摘要）
-- **与 `RawIntegrityDigest` 的比较口径**：由于 `PostFileHashes` 比 `RawIntegrityDigest` 多出 `integrity_anomalies` 字段，Dry-Run/`Exit 3`/`4`/`5`/`6` 的相等断言**仅比较两者共有的 5 个度量字段**（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等，且 `hash_mode == "raw_bytes"` 与 `integrity_anomalies == []`；
+- **与 `RawIntegrityDigest` 的比较口径**：由于 `PostFileHashes` 比 `RawIntegrityDigest` 多出 `integrity_anomalies` 字段，Dry-Run/`Exit 3`/`4`/`5`/`6` 的相等断言**仅比较两者共有的 5 个度量字段**（`contract_sha256`、`eprj3_tree_sha256`、`eprj3_file_count`、`netlist_sha256`、`firmware_header_sha256`）逐项相等，且 `hash_mode == "raw_bytes"` 与 `integrity_anomalies == []`。即零写入断言按 `file_hashes_after` 的**声明类型**分两式（v1.2 明确，PR #6 审查 C2）：Raw 型比全部 6 字段，Post 型比共有 5 个度量字段并另查 `integrity_anomalies`，**不得要求两个对象整体相等**（Post 型多一个字段，整体相等永远不成立）。唯一合法的"不等"是 `init` 新建成功（`contract_sha256` 由 `null` 变为新基线哈希），此时 `writes_performed: true`，不属零写入场景；
 - **`Exit 7`（`ROLLBACK_FAILED_CRITICAL`）时**：取消上述相等要求，按磁盘现场如实填写实际重算哈希（目标缺失或不可读时对应哈希填 `null`），并在 `integrity_anomalies` 逐项上报：
 ```json
 {
@@ -539,7 +543,7 @@
   ]
 }
 ```
-> `integrity_anomalies[].state` 枚举：`"HASH_MISMATCH"` \| `"MISSING"` \| `"UNREADABLE"` \| `"EXTRA_RESIDUAL_FILE"` \| `"SESSION_STILL_ACTIVE"`。
+> `integrity_anomalies[].state` 枚举：`"HASH_MISMATCH"` \| `"MISSING"` \| `"UNREADABLE"` \| `"EXTRA_RESIDUAL_FILE"` \| `"SESSION_STILL_ACTIVE"`；`target` 取 `"contract"` \| `"eprj3"` \| `"netlist"` \| `"firmware_header"` 之一（与 4 项摘要键对应；`init` 新建失败后的临时文件 / 半成品目标残留记为 `target: "contract"` + `state: "EXTRA_RESIDUAL_FILE"`，`path` 为残留路径）。
 
 #### 复用对象 `SnapshotStatus`
 ```json
@@ -687,7 +691,7 @@ signals:
 
 ## 4. ESP32-S3 约束库 YAML Schema（`configs/mcu/*.yaml`）
 
-首版内置两个 profile：`esp32_s3_generic`（通用芯片级规则）与 `esp32_s3_n16r8`（继承通用规则并叠加 Octal PSRAM 占用 GPIO35~37）。所有规则必须标注数据手册章节与严重级别。
+首版内置两个 profile：`esp32_s3_generic`（通用芯片级规则）与 `esp32_s3_n16r8`（继承通用规则并叠加 Octal PSRAM 占用 **GPIO33~GPIO37**；v1.2 按 [PR #5](https://github.com/foxxo1001/PinContract/pull/5) 落位的约束库数据与 datasheet 回填，v1.1 写作的「GPIO35~37」为其子集）。两个 profile 与 `configs/schemas/mcu_constraints.schema.json` **已落位**（PR #5，CI `yaml-schema` 做真实字段级校验）；所有规则必须标注数据手册章节与严重级别。
 
 ### 4.1 顶层结构规范
 
@@ -721,19 +725,21 @@ signals:
 | `notes` | `string` | 否 | 补充说明 |
 
 **`extends` 继承合并与缺省判定语义**：
-- `pins.<GPIOx>` 采用按键深合并；`gpio_matrix_routable` 按外设键覆盖；`dedicated_functions` 按 `(peripheral, role)` 复合键合并（子 profile 同键覆盖、新键追加，若子 profile 显式声明 `replace_dedicated_functions: true` 则整表替换）；
+- `pins.<GPIOx>` 采用按键深合并；`gpio_matrix_routable` 按外设键覆盖；`dedicated_functions` 按 `(peripheral, role)` 复合键合并（子 profile 同键覆盖、新键追加）。v1.1 提到的 `replace_dedicated_functions: true`（整表替换）为**预留扩展键**：当前 `configs/schemas/mcu_constraints.schema.json` 的 `PinSpec` 为封闭 12 键（`additionalProperties: false`），**不接受该键**，两个已落位 profile 也均未使用；如需启用须先扩展 Schema 并同步本表（v1.2 按 PR #5 对账）；
+- **其余顶层集合的合并语义**（v1.2 按 PR #5 回填，与两个 profile 的 YAML 头注释及本地 `extends` 合并实测一致）：`rules` 按 `rule_id` 合并（同 `rule_id` 整条覆盖、新 `rule_id` 追加，合并后仍按 `priority` 升序评估）；`default_locked_pins` 按 `mcu_pin` 合并（同脚覆盖、新脚追加）；`power_ground_nets.protected_patterns` 取并集（去重后按 UTF-8 字典序）；`datasheet_ref` 由子 profile 覆盖；
 - 缺省值：未出现在 `gpio_matrix_routable` 且不在 `dedicated_functions` 中的外设角色默认判定为**不可路由（`false`）**；
 - 判定示例（`SPI2.MISO`）：满足 `available == true`、`reserved_for == null`、`"INPUT" in directions`，且 `(dedicated_functions 含 {peripheral: "SPI2", role: "MISO"}) OR (gpio_matrix_routable.spi == true)` 即合法（`IO_MUX_DIRECT` 直连脚优先于普通矩阵路由脚，但均合法）。
 
 ### 4.3 规则表 `AuditRuleSpec`、条件键规范与作用端（迁出 vs 迁入）
 
-每条 `rules[]` 包含：`rule_id`、`category`、`severity`（`"P0"|"P1"|"P2"`）、`guardrail_action`（`"BLOCK"|"WARN"|"CLARIFY"`）、`scope_target`（`"from_pin_and_net" | "target_pin_only"`）、`priority`（整数，越小越优先）、`condition`、`message_template`、`datasheet_section`。
+每条 `rules[]` 包含：`rule_id`、`category`、`severity`（`"P0"|"P1"|"P2"`）、`guardrail_action`（`"BLOCK"|"WARN"|"CLARIFY"`）、`scope_target`（`"from_pin_and_net" | "target_pin_only" | "audit_topology"`）、`priority`（整数，越小越优先）、`condition`、`message_template`、`datasheet_section`。
 
 #### `scope_target` 作用端语义（防止误拦合法迁出！）
 - **`from_pin_and_net`（不可动保护，迁出端与迁入端同时拦截）**：适用于 `ESP32S3_LOCKED_PIN`（`pin_contract.locked_pins`）、`ESP32S3_POWER_GROUND_LOCKED`、`signal.constraints.locked == true`。禁止将锁定脚或电源/地网络移走，也禁止将其他信号移入它们。
 - **`target_pin_only`（目标脚能力与芯片避坑，迁入端生效）**：适用于 `ESP32S3_STRAPPING_PIN`、`ESP32S3_SPI_FLASH_RESERVED`、`ESP32S3_OCTAL_PSRAM_RESERVED`、`ESP32S3_PIN_UNAVAILABLE`、`ESP32S3_INPUT_ONLY_AS_OUTPUT`、`ESP32S3_USB_JTAG_CONFLICT`、`ESP32S3_ADC2_WIFI_CONFLICT`。
   - 在 `audit` 中检查信号**当前绑定引脚**；
   - 在 `remap` / `sync` 护栏中**仅检查目标引脚（`to_pin` / 新 `hw_pin`）**，从而允许 Case 3 将 `status_led` 从有风险的 `GPIO45`（Strapping Pin）安全**迁出**到空闲脚，同时 100% 禁止**迁入**任何 Strapping/Flash/PSRAM/仅输入输出禁忌脚！
+- **`audit_topology`（总线拓扑审计，无迁出/迁入语义，v1.2 补入枚举）**：仅用于规则 10 `BUS_UART_TX_TX_SWAP` 与规则 11 `BUS_I2C_MISSING_PULLUP`，只在 `audit` 中检查连接拓扑，`guardrail` 不按该类规则拦截；Schema `audit_rule_spec.scope_target` 已收录该值，而 `locked_pin_rule.scope_target`（`default_locked_pins[]`）仍只允许前两个值。
 
 #### 允许的 `condition` 规范键与匹配语义
 `condition` 对象内所有提供的非空键采用**逻辑 AND**；数组值采用**成员包含（IN）**匹配：
@@ -754,7 +760,7 @@ signals:
 2. `ESP32S3_POWER_GROUND_LOCKED`（`priority: 20`, `P0`, `BLOCK`, `from_pin_and_net`）
 3. `ESP32S3_PIN_UNAVAILABLE`（`priority: 30`, `P0`, `BLOCK`, `target_pin_only`）— GPIO22~25 等未引出/不存在脚
 4. `ESP32S3_SPI_FLASH_RESERVED`（`priority: 40`, `P0`, `BLOCK`, `target_pin_only`）— GPIO26~32
-5. `ESP32S3_OCTAL_PSRAM_RESERVED`（`priority: 50`, `P0`, `BLOCK`, `target_pin_only`）— `esp32_s3_n16r8` 的 GPIO35~37
+5. `ESP32S3_OCTAL_PSRAM_RESERVED`（`priority: 50`, `P0`, `BLOCK`, `target_pin_only`）— `esp32_s3_n16r8` 的 GPIO33~GPIO37（v1.2 回填；v1.1 写作 GPIO35~37，为子集）
 6. `ESP32S3_INPUT_ONLY_AS_OUTPUT`（`priority: 60`, `P0`, `BLOCK`, `target_pin_only`）— `directions == ["INPUT"]` 承接输出/双向角色
 7. `ESP32S3_STRAPPING_PIN`（`priority: 70`, `P0`, `BLOCK`, `target_pin_only`, `not_exempt_by: "allow_strapping"`）— GPIO0/3/45/46
 8. `ESP32S3_ADC2_WIFI_CONFLICT`（`priority: 80`, `P0`, `BLOCK`, `target_pin_only`）— `wifi_enabled && adc_required && adc.unit == "ADC2"`
@@ -766,7 +772,7 @@ signals:
 
 ## 5. `lceda-pro` 4.1.126+ 桥接协议
 
-> **实测版本依据**：命令面已对照本机 `JLCEDA Pro 4.1.126.e878aa07`（`lceda-pro --help` 与子命令 `--help`）核验；编辑器内部扩展 API 签名与无头/DRC 行为须由 **Phase 0 Day 1 Spike** 实测确认并回填 §8，**不得凭记忆臆造**。
+> **实测版本依据**：命令面已对照本机 `JLCEDA Pro 4.1.126.e878aa07`（`lceda-pro --help` 与子命令 `--help`）核验；编辑器内部扩展 API 签名与无头/DRC 行为**已由 Phase 0 Spike 实测确认**（2026-12-08 收尾轮，见 [PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md) §10–§11）并回填 §8；仍**不得凭记忆臆造**未在报告中出现的 API。
 
 ### 5.1 环境与 Windows 调用规范（高危避坑铁律）
 1. **可执行文件定位**：优先 `--lceda-bin`，其次 `$env:LCEDA_PRO_BIN`，最后从 `PATH` 查找 `lceda-pro`；严禁硬编码绝对路径。
@@ -780,13 +786,13 @@ signals:
 | 步骤 | `lceda-pro` 命令 | 参数要点 | 用途与断言 |
 | :---: | :--- | :--- | :--- |
 | **1. 探活** | `lceda-pro doctor` | 无 | 校验桥接服务可用与客户端版本 `>= 4.1.126` |
-| **2. 开会话** | `lceda-pro open` | `--path <posix_eprj3_entry_path>`（可选 `--headless true`，视 Phase 0 实测） | 打开**工程副本**并获取 `session_id` |
-| **3. 业务调用** | `lceda-pro invoke` | `--session <id> --code-file <script.js> --args '<json>' --timeout <ms>` | 执行 4 类原子脚本（默认 `timeout=60000`）：`export_netlist.js`、`remap_netlabel.js`、`update_pcb_and_save.js`、`run_native_checks.js` |
-| **4. 格式校验** | `lceda-pro format validate` | `<file_path>` | 可选：写后对修改过的 `.esch2`/`.epcb2` 做静态格式校验 |
+| **2. 开会话** | `lceda-pro open` | `--path <posix_eprj3_entry_path> --headless true`（✅ Phase 0 已实测 headless 对 `openDocument` / `importChanges` / `save` / `sch_Drc.check` / `pcb_Drc.checkDetailed` / `getRatlines` 完整支持） | 打开**工程副本**并获取 `session_id`；工程树需 `dmt_Project.waitForReady()` 后再轮询页表 |
+| **3. 业务调用** | `lceda-pro invoke` | `--session <id> --code-file <script.js> --args '<json>' --timeout <ms>` | 执行原子脚本（默认 `timeout=60000`）。✅ **已实测脚本**（`scripts/phase0_spikes/`，报告 §11）：`discover.js`（语义发现锚点）、`read_state.js`（ERC/网表/焊盘/飞线/DRC 全量读）、`export_netlist.js`（文件级 `.enet` + 原生检查 JSON）、`repin.js`（四步换脚写序列，含 `NO_CONNECT` 预检）、`pcb_sync.js`（`importChanges(undefined, true)` + `save()`）；生产化时按逻辑角色 `export_netlist` / `remap_netlabel` / `update_pcb_and_save` / `run_native_checks` 归入 `eda_execution.steps[]`（`TODO` T3.2） |
+| **4. 格式校验** | `lceda-pro format validate` | `<file_path>` | 可选：写后对修改过的 `.esch2`/`.epcb2` 做静态格式校验（🔶 Phase 0 未覆盖，待 T3.2 实测） |
 | **5. 关会话** | `lceda-pro session close` | `--session <id> --destroy true` | 置于 `finally` 中，强制传 `--destroy true` 防窗口进程泄漏 |
 | **6. 强杀与复核** | `lceda-pro session abort` + `session list` | `--session <id>` | `invoke` 超时或 `session close` 失败时强杀，并调用 `session list` 确认目标 `session_id` 已完全不在列表中 |
 
-> **重开验收硬流程（`remap` 专用）**：改标号、全量更新 PCB 并保存后，必须先 `session close --destroy true`（经 `session list` 确认已关闭），再重新 `open` 修改后的 `.eprj3` 执行 `export_netlist.js` + `run_native_checks.js`。
+> **重开验收硬流程（`remap` 专用）**：改标号、全量更新 PCB 并保存后，必须先 `session close --destroy true`（经 `session list` 确认已关闭），再重新 `open` 修改后的 `.eprj3` 执行网表导出 + 原生检查（✅ Phase 0 驱动器 `reopen_and_read()` 已固化该顺序，对应脚本 `read_state.js` + `export_netlist.js`）。
 
 ### 5.3 桥接失败上报协议（Bridge Error Payload）
 统一结构：`bridge_error_code`（`"LCEDA_NOT_FOUND"` \| `"LCEDA_VERSION_UNSUPPORTED"` \| `"BRIDGE_UNREACHABLE"` \| `"SESSION_OPEN_FAILED"` \| `"INVOKE_EXECUTION_ERROR"` \| `"INVOKE_BUSINESS_FAILED"` \| `"INVOKE_TIMEOUT"` \| `"REOPEN_CHECK_FAILED"` \| `"SESSION_CLOSE_FAILED"` \| `"SESSION_STILL_ACTIVE"`）、`stage`、`command_argv`、`process_exit_code`、`raw_envelope`、`execution_state`、`session_cleaned_up`（bool）、`message`。
@@ -838,26 +844,28 @@ signals:
 
 ---
 
-## 7. AI 编排层 Tool Calling 接口边界
+## 7. 宿主助手调用边界（Skill 形态，v1.2 取代「AI 编排层 Tool Calling 接口边界」）
 
-AI Agent 编排层只能通过下表声明的确定性工具函数与系统交互：
+v1.2 起 PinContract **不含任何自调模型的编排层**：听懂人话、推理、方案解释与追问由**宿主助手**（Codex / Kimi Code / zcode / dsh，按 [SKILL_SPEC.md](./SKILL_SPEC.md) §2 的 `SKILL.md` 行事）负责；宿主**只能通过下表的 `pincontract` 子命令**与系统交互，不得直接编辑受保护制品、不得手写 EDA 坐标、不得跳过预览直接 `--apply --confirm`。v1.1 的 8 个编排层工具函数按「等价调用方式」一列映射（字段级细节见 [SKILL_SPEC.md §4.7](./SKILL_SPEC.md)）：
 
-| 工具名 | 只读/写入 | 入参摘要 | 返回摘要 | 护栏约束 |
-| :--- | :---: | :--- | :--- | :--- |
-| `tool_load_contract_and_state` | 只读 | `contract_path`, `export_netlist` | 三方状态表、`RawIntegrityDigest`、芯片 profile | 无写权限 |
-| `tool_run_semantic_audit` | 只读 | `contract_path`, `constraints_dir` | 确定性 `Finding[]` 与 `summary` | 无写权限 |
-| `tool_list_safe_candidate_pins` | 只读 | `contract_path`, `signal_id`, `role`, `bus` | 按 `gpio_num` 升序排列的合法空闲 `PinSpec[]` | 自动过滤锁定脚、已占脚与 P0 禁忌脚 |
-| `tool_evaluate_guardrail` | 只读 | `action`, `signal_id`, `from_pin`, `to_pin`, `net`, `role` | `GuardrailData`（`ALLOW`/`BLOCK`/`CLARIFY`） | 不可绕过 |
-| `tool_plan_firmware_patch` | 只读 | `contract_path`, `changes[]` | 最小侵入 `Unified Diff` 预览 | 仅生成内存 Diff，不写盘 |
-| `tool_plan_remap` | 只读（写独立缓存） | `contract_path`, `signal_id`, `to_pin` | 结构化 `plan` + 确定性 `plan_id` + 持久化 `plan_file`（写入受保护树外的 `<PLAN_CACHE_DIR>`，见 §5.4） | 先调 `tool_evaluate_guardrail`，非 `ALLOW` 拒出 Plan；零修改受保护制品 |
-| `tool_execute_sync_apply` | **写入** | `contract_path`, `resolutions[]`, `confirm=true` | `sync` Apply 完整结果与验签，含提交后的 `delegated_plans[]` 及 `Exit 8` 的 `delegated_plan_failures[]`（§2.2） | 强制二次护栏、快照与编译隔离验签。事务内失败按 `Exit 6/7` 回滚 |
-| `tool_execute_remap_apply` | **写入** | `contract_path`, `plan_id`, `confirm=true` | `remap` Apply 完整结果与重开验签 | 强制 `plan_id` 完整性校验 + `input_hashes` 新鲜度校验 + 二次护栏 + 快照 + 重开 ERC/PCB 验收 + 失败回滚 |
+| v1.1 工具函数 | 等价调用方式（v1.2） | 只读/写入 | 入参摘要 | 返回摘要 | 护栏约束 |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| `tool_load_contract_and_state` | `pincontract audit` | 只读 | 全局参数 | 三方状态表、`RawIntegrityDigest`、`baseline_ref` | 无写权限 |
+| `tool_run_semantic_audit` | `pincontract audit` | 只读 | 全局参数、`--fail-on` | 确定性 `Finding[]` 与 `summary` | 无写权限 |
+| `tool_list_safe_candidate_pins` | `pincontract guardrail --action check_pin` / `pincontract remap`（预览） | 只读 | `--to-pin` / `--signal` | `alternatives[]` / `plan.candidate_pins`（按 `gpio_num` 升序） | 自动过滤锁定脚、已占脚与 P0 禁忌脚 |
+| `tool_evaluate_guardrail` | `pincontract guardrail` | 只读 | `--action`, `--signal`, `--from-pin`, `--to-pin`, `--net`, `--bus`, `--role` | `GuardrailData`（`ALLOW`/`BLOCK`/`CLARIFY`） | 不可绕过 |
+| `tool_plan_firmware_patch` | `pincontract sync`（Dry-Run） | 只读 | 全局参数、`--resolve` | `patches[]`（最小侵入 Unified Diff 预览） | 仅生成 Diff，不写盘 |
+| `tool_plan_remap` | `pincontract remap --signal <id> [--target-pin <pin>]`（预览） | 只读（写独立缓存） | 全局参数、`--signal`、`--target-pin`、`--request` | 结构化 `plan` + 确定性 `plan_id` + 持久化 `plan_file`（写入受保护树外的 `<PLAN_CACHE_DIR>`，见 §5.4） | 先跑确定性 Guardrail，非 `ALLOW` 拒出 Plan；零修改受保护制品 |
+| `tool_execute_sync_apply` | `pincontract sync --apply --confirm [--resolve ...]` | **写入** | 全局参数、`--resolve` | `sync` Apply 完整结果与验签，含提交后的 `delegated_plans[]` 及 `Exit 8` 的 `delegated_plan_failures[]`（§2.2） | 强制二次护栏、快照与编译隔离验签。事务内失败按 `Exit 6/7` 回滚 |
+| `tool_execute_remap_apply` | `pincontract remap --apply --confirm --plan-id <id> --headless` | **写入** | 全局参数、`--plan-id`、`--plan-file` | `remap` Apply 完整结果与重开验签 | 强制 `plan_id` 完整性校验 + `input_hashes` 新鲜度校验 + 二次护栏 + 快照 + 重开 ERC/PCB 验收 + 失败回滚；宿主须先向用户展示 Plan 并取得显式确认 |
 
 ---
 
-## 8. 附录：Phase 0 Spike 待实测回填项（TODO）
+## 8. 附录：Phase 0 Spike 实测回填（✅ 已于 2026-12-08 回填，来源 [PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md)）
 
-以下细节在 Phase 0 Day 1 Spike 跑通前**禁止凭猜测写死**，Spike 完成后由对应车道回填本节：
-- [ ] `lceda-pro open --headless true` 在 4.1.126 上对非交互全量更新 PCB 与 ERC/PCB 检查的完整支持情况；
-- [ ] `export_netlist.js`、`remap_netlabel.js`、`update_pcb_and_save.js`、`run_native_checks.js` 经 `lceda-pro doc api` 核实的精确内部 API 签名；
-- [ ] 非交互全量更新 PCB 后，旧引脚已有铜皮/走线的真实 DRC 表现及预期飞线在检查报告 JSON 中的精确字段路径。
+以下三项在 Phase 0 跑通前曾**禁止凭猜测写死**；现按报告 §10「与 §8 三条待回填项的对应」逐条回填（报告为准，本节只是摘要）：
+- [x] `lceda-pro open --headless true` 在 4.1.126 上对非交互全量更新 PCB 与 ERC/PCB 检查的支持情况：**完整支持**。`--headless true` 会话可执行 `openDocument` / `importChanges` / `save` / `sch_Drc.check` / `pcb_Drc.checkDetailed` / `getRatlines`；入库 8 个会话全程 headless、零可见窗口。注意工程树需 `dmt_Project.waitForReady()` 后再轮询 `getAllSchematicPagesInfo()`，否则刚 `open` 会拿到空页表。
+- [x] 原子 JS 脚本经 `lceda-pro doc api` 核实的精确内部 API 签名：见报告 §11；已验证脚本为 `scripts/phase0_spikes/{discover,read_state,export_netlist,repin,pcb_sync}.js`（§5.2 第 3 步）。关键事实：`pcb_Net.setNetlist` 是静默 no-op（坑 1），设计同步入口是 `pcb_Document.importChanges(undefined, true)` + `pcb_Document.save()`；换脚须「摘脚 → 改导线 → 改标号 → 修对端」四步（坑 4/5/6）。
+- [x] 全量更新后旧引脚已有铜皮/走线的真实 DRC 表现及预期飞线字段路径：DRC 新增 `Safe Spacing`（原网络残线 vs 已脱网旧脚焊盘；被借网络残线 vs 新入网焊盘）与 `No Connection`（新脚未布线、旧走线悬空），须由上层按 `primitiveId` 逐条归因为「预期」（TEST_PLAN §1.1）；飞线字段路径为 `getRatlines()` 的 `items[].net / .start{x,y} / .end{x,y} / .length / .startId / .endId`，收敛判据为「状态离开 `active` 或连续多次抓取列表不变」（报告 §5 判据 5）。
+
+> 未覆盖项（报告 §13）：布线闭环、`.eprj2` 与在线工程（坑 7）、多页跨页写回、器件/封装替换、批量换脚；参考样本为 555 灯板而非 ESP32-S3 样板（T0.5/T0.6 仍开放）。
