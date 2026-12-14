@@ -18,7 +18,7 @@
 | **Phase 2 · 只读工具闭环** | Day 5–6 | 三方状态机 + `pincontract audit`、`pincontract guardrail`；SKILL.md W0–W3 冒烟 | 未开始 | 依赖 Phase 1 车道 A/B |
 | **Phase 3 · 写入闭环** | Day 7–10 | `pincontract sync`、`pincontract remap`（预览 + 执行 + `eda_execution`）、故障注入回滚；SKILL.md W4–W6 | 未开始 | 依赖 Phase 1 车道 C 与 Phase 2 |
 | **Phase 4 · 宿主跑透与验收固化** | Day 11–12 | 主力宿主跑满全部案例 + 固化目标验收表；四宿主冒烟 H1–H7 | 未开始 | 依赖 Phase 2–3 与待定项 #2（主力宿主）拍板 |
-| **Phase 5 · 交付打磨与录屏** | Day 13–14 | 文档同步、中文 README 一键复现冷启动复测、2 分钟演示视频、提交赛事 | 未开始 | 依赖 Phase 4 |
+| **Phase 5 · 交付打磨与录屏** | Day 13–14 | 文档同步、中文 README 一键复现冷启动复测、2 分钟演示视频、提交赛事 | 未开始（T5.0 文档同步已在 `skill-form-sync` 分支提前开工，未勾选） | 依赖 Phase 4 |
 
 ### 0.1 分工原则（v2.0 新增，协调者与所有车道遵守）
 
@@ -138,7 +138,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
 ### 车道 S · Skill 骨架（难文档，强模型一次写对 + 跨模型审）
 
 - [ ] **T1.5** 按 [SKILL_SPEC.md §2](./SKILL_SPEC.md) 落地 `SKILL.md` v0 与安装脚本
-  - 依赖：本 PR（SKILL_SPEC v1.0）；T5.0 中「根 `AGENTS.md` §2 目录表加入 `.agents/skills/`」须先于或随本任务合并（当前目录表未列该目录）
+  - 依赖：本 PR（SKILL_SPEC v1.0）；T5.0 中「根 `AGENTS.md` §2 目录表加入 `.agents/skills/`」须先于或随本任务合并（已在 `skill-form-sync` 分支完成，待该分支合并后生效）
   - 产出：`.agents/skills/pincontract/SKILL.md`（≤ 350 行；frontmatter 仅 `name` + `description` ≤ 500 字符）、`.agents/skills/pincontract/references/`（`exit-codes.md`、`remap-plan.md`，从 SKILL_SPEC §3/§4 精简）、`scripts/install_skill.py`（`--scope user|project`、`--link`、`--brand-dirs`）
   - 验收证据：frontmatter 经四宿主规则校验（kebab-case 名、description 计数 ≤ 500）；正文 10 节齐全且与 SKILL_SPEC §2.12 骨架一致，S5 的 R1–R5 与 SKILL_SPEC §2.8 **逐字一致**（含 `init` 新建例外与 SKILL_SPEC §3.5 分型零写入断言）；在主力宿主中通过冒烟 H1–H2（被发现、被触发并复述工作流）；`install_skill.py` 安装后目标目录只含 `SKILL.md` 与 `references/`。
 - [ ] **T1.6** 建立 `pincontract` 统一入口骨架：stdout JSON 包络、退出码、`--help`、`unknown` 子命令、打包
@@ -210,6 +210,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
   - 依赖：本 PR 合并
   - 产出：根 `AGENTS.md`（§1.1 项目定位、§1.2「1 个 CLI 入口」、§2 目录表加 `.agents/skills/`、§5 `src/` 行去掉"AI 编排层"、§8 待拍板项 #2 改为主力宿主）、根 `README.md`（项目简介、文档索引加 `SKILL_SPEC.md`、当前阶段与里程碑改为 Skill 形态、环境前置去掉"大模型 API Key"、复现步骤加 skill 安装并把 Case 3 的 `remap --request "…"` 改为 `--signal status_led --target-pin auto --request "…"`）、`src/README.md`（删 `src/agent/`）、`scripts/README.md`（`scripts/lceda_js/` 改为实测脚本名 `scripts/phase0_spikes/*.js`）、`docs/TEST_PLAN.md`（§0 红线约束的"模型跑测基线"改读为"宿主跑测基线 + Skill 可用性"，对应 [PRD.md §6](./PRD.md) 第 6/7 行；§2 Case 3 的调用方式同步为宿主解析后的 `--signal`；FI-01/FI-02 的 `remap_netlabel.js`/`update_pcb_and_save.js` 改为 `repin.js`/`pcb_sync.js`；§5 "模型跑测矩阵"改为"宿主跑测矩阵"并增加 H1–H7 冒烟列）、`scripts/check_doc_links.py`（§0.2 第 2 项）
   - 验收证据：`grep -rn "AI 编排层\|src/agent\|LLM_PROVIDER_ERROR.*大模型\|no-llm\|大模型 API Key\|lceda_js" --include=*.md .` 零命中（`docs/` 中说明"已删除"的历史记述除外）；文档链接扫描零断链。
+  - 进展（2026-12-14，分支 `skill-form-sync`，叠于 `skill-plan` 之上，**本地提交、未推送**）：`scripts/check_doc_links.py` 之外的产出已完成——根 `AGENTS.md`、根 `README.md`、`src/README.md`、`scripts/README.md`、`docs/TEST_PLAN.md`。验收 grep 在这五个文件中零命中；仓库其余命中全部位于本 PR 的文档内（本文 T5.0 定义行与 [SKILL_SPEC.md §7](./SKILL_SPEC.md) 第 11 条对这件事本身的登记、「已删除」类历史记述与变更日志、`audit` 恒为纯确定性的否定式说明）。链接扫描：19 个已跟踪 Markdown、129 条相对链接（含锚点）零断链（临时脚本；`check_doc_links.py` 落地后由它复核）。超出 T5.0 字面清单的小项：`AGENTS.md` §2 与 §3.1 补入 `SKILL_SPEC.md` / `PHASE0_SPIKE_REPORT.md` / `examples/`、§4.2 写明 `init` 新建例外、§3.2 增「契约变更同 PR 同改」；`README.md` 的 Spike 行与 Phase 0 复现命令按已实测状态更正；`docs/TEST_PLAN.md` FI-02 的超时错误码名按 INTERFACES §5.3 对齐为 `INVOKE_TIMEOUT`。**未勾选**：依赖「本 PR 合并」未满足，且链接检查脚本未落地；合并时同步关闭 SKILL_SPEC §7 第 11 条，并去掉 `docs/ARCHITECTURE.md` §3 末尾「`src/README.md` 待 T5.0 同步」的括注。
 - [ ] **T5.1** 完善根 `README.md` 一键复现指南与异常处理手册，第三方视角冷启动全流程复测
   - 依赖：T4.2、T5.0
   - 验收证据：全新目录/副本严格按 README 命令逐条执行全部案例通过（含"在宿主里一句话触发"与"命令行直跑"两条路径），更新实际命令与输出示例。
