@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,11 @@ from src.tools.tx.layout import (
 )
 
 NO_GIT = lambda _cwd: None
+
+
+def _system_cache_env(local: Path) -> dict[str, str]:
+    """按平台注入系统缓存环境变量（Windows: LOCALAPPDATA；POSIX: XDG_CACHE_HOME）。"""
+    return {"LOCALAPPDATA": str(local)} if os.name == "nt" else {"XDG_CACHE_HOME": str(local)}
 
 
 def _protected(paths: tuple[Path, ...]) -> ProtectedPathSet:
@@ -71,7 +77,7 @@ def test_constraints_dir_at_workspace_root_without_env_falls_back_to_system_cach
         contract_path=contract,
         protected=_protected((tmp_path,)),
         cwd=tmp_path,
-        env={"LOCALAPPDATA": str(tmp_path.parent / "AppData")},
+        env=_system_cache_env(tmp_path.parent / "AppData"),
         git_toplevel=NO_GIT,
     )
     assert root == tmp_path.parent / "AppData" / "PinContract" / "snapshots" / contract_bucket(contract)
@@ -117,7 +123,7 @@ def test_system_cache_overlapping_protected_is_exit10(tmp_path):
             contract_path=contract,
             protected=_protected((tmp_path,)),
             cwd=tmp_path,
-            env={"LOCALAPPDATA": str(local)},
+            env=_system_cache_env(local),
             git_toplevel=NO_GIT,
         )
     assert excinfo.value.exit_code == 10
