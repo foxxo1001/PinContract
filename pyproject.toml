@@ -30,6 +30,8 @@ packages = [
   "pincontract",
   "pincontract.cli",
   "pincontract.tools",
+  "pincontract.tools.audit",
+  "pincontract.tools.constraints",
   "pincontract.tools.contract",
   "pincontract.tools.firmware",
   "pincontract.tools.netlist",
