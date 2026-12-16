@@ -158,10 +158,17 @@ Project/
 
 <!-- model-crew:begin -->
 ## 模型分工（model-crew）
-- 主会话只写代码/应用修复/协调；仓库粗活一律委托子代理（subagent 并行模式，tasks 数组；项目级代理需 agentScope:"both"）：
+- 主会话只写代码/应用修复/协调；仓库粗活一律委托子代理（新版 pi-subagents `subagent` 工具）：
   映射仓库→search；找调用点→grep；diff 审计→audit；测试运行→tests。
+- 新版调用写法（旧参数 `confirmProjectAgents` 已移除）：
+  - 单子代理：`subagent(agent="search", task="…", async=false, options={agentScope:"both"})`
+  - 并行：`subagent(tasks=[{agent:"search", task:"…"}, {agent:"grep", task:"…"}], async=false, options={agentScope:"both"})`
+  - 顺序链：`subagent(chain=[{agent:"search", task:"…"}, {agent:"audit", task:"…"}], async=false, options={agentScope:"both"})`
+  - `agentScope` 放进 `options`（项目级代理用 `options={agentScope:"both"}`）；`tasks` 每项只接受 `{agent, task, cwd?, model?}`。
+  - 新版默认异步后台执行；需要本轮同步拿结果时显式传 `async: false`，后台执行可用 `bg_wait` 等待。
+  - 本机配置启用 `tasks`/`chain` 结构化写法（`disabledFeatures: ["workflow-scripts"]`），不要传 `workflow`/`args`；如需脚本 workflow 须先改该配置。
+  - 需要真 worktree 隔离时传 `worktree: true`（顶层参数）。
 - advisor 只在三时刻咨询：计划锁定前；同一错误第二次出现；结束前批准 diff。
 - search/grep/audit 只读不得改文件；tests 只跑测试/构建命令不得改文件。
-- 需要真 worktree 隔离时用 delegate_task isolation:"worktree"（若可用）。
 - 各环节模型见代理文件 frontmatter；改选择重跑 model-crew。
 <!-- model-crew:end -->
