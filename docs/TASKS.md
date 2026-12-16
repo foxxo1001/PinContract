@@ -12,9 +12,9 @@
 
 | 阶段 | 对应周期 | 阶段目标 | 当前状态 | 阻塞 / 关键依赖 |
 | :--- | :--- | :--- | :---: | :--- |
-| **Gate 0 · 工程骨架与契约** | Day 0–1 | 规范入库、目录骨架、核心设计/契约/测试文档、CI 最小门禁 | **已完成**（T0.7 Skill 形态文档重排 PR 在审） | — |
+| **Gate 0 · 工程骨架与契约** | Day 0–1 | 规范入库、目录骨架、核心设计/契约/测试文档、CI 最小门禁 | **已完成**（T0.7 已随 PR #6 合并） | — |
 | **Phase 0 · 风险前置 Spike** | Day 1 | 本机 `lceda-pro` 4.1.126 headless 单信号真实换脚 + 全量更新 PCB + 重开 ERC/PCB 检查 + 原子回滚 | **大部分完成**（T0.4 ✅；555 副本闭环 ✅） | 待补真实 ESP32-S3 样板 + 固件（T0.5）后复跑（T0.6） |
-| **Phase 1 · 契约底座 + Skill 骨架** | Day 2–4 | 四条无依赖车道并行：约束库数据 / 解析器+基线 / EDA 桥接+回滚 / `SKILL.md` v0 + `pincontract` 统一入口 | 进行中（T1.2 ✅ PR #5 已合并；其余车道未开始） | 四车道互不阻塞；车道 B 的样板是 T0.6/T1.1 的前置 |
+| **Phase 1 · 契约底座 + Skill 骨架** | Day 2–4 | 四条无依赖车道并行：约束库数据 / 解析器+基线 / EDA 桥接+回滚 / `SKILL.md` v0 + `pincontract` 统一入口 | 进行中（T1.2 ✅ PR #5 已合并；T1.3 / T1.6 / T2.2 代码与单测落位在 `p1-tooling` PR 在审；T1.4 部分开工；T1.5、T3.2 未开始） | 四车道互不阻塞；车道 B 的样板是 T0.6/T1.1 的前置 |
 | **Phase 2 · 只读工具闭环** | Day 5–6 | 三方状态机 + `pincontract audit`、`pincontract guardrail`；SKILL.md W0–W3 冒烟 | 未开始 | 依赖 Phase 1 车道 A/B |
 | **Phase 3 · 写入闭环** | Day 7–10 | `pincontract sync`、`pincontract remap`（预览 + 执行 + `eda_execution`）、故障注入回滚；SKILL.md W4–W6 | 未开始 | 依赖 Phase 1 车道 C 与 Phase 2 |
 | **Phase 4 · 宿主跑透与验收固化** | Day 11–12 | 主力宿主跑满全部案例 + 固化目标验收表；四宿主冒烟 H1–H7 | 未开始 | 依赖 Phase 2–3 与待定项 #2（主力宿主）拍板 |
@@ -44,7 +44,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
 
 ---
 
-## 1. Gate 0 · 工程骨架与接口契约（Serial Gate，最先合并）— T0.0–T0.3 已完成；T0.7 文档重排 PR 在审
+## 1. Gate 0 · 工程骨架与接口契约（Serial Gate，最先合并）— T0.0–T0.3、T0.7 已完成
 
 - [x] **T0.0** 入库最高开发规范 `AGENTS.md`（禁止复制 `.pi/` 与修改 `LiIon-555-Breathing-Light/`）
   - 依赖：无
@@ -58,9 +58,10 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
 - [x] **T0.3** 建立标准目录骨架 `src/`、`include/`、`tests/`、`scripts/`、`configs/`、`examples/` 最小占位，更新根 `README.md` 与 `.github/workflows/ci.yml`
   - 依赖：T0.2
   - 验收证据：目录占位无业务逻辑；CI 工作流在 PR 上实际运行转绿；无虚假「已通过」声明。
-- [ ] **T0.7（v2.0 新增，本 PR）** 按「agent skill 为主体」重写总计划：`docs/PRD.md` v2.0、`docs/ARCHITECTURE.md` v2.0、`docs/INTERFACES.md` v1.2（含 PR #5 提请的 4 处契约对账回填）、新增 `docs/SKILL_SPEC.md` v1.0、`docs/TASKS.md` v2.0
+- [x] **T0.7（v2.0 新增）** 按「agent skill 为主体」重写总计划：`docs/PRD.md` v2.0、`docs/ARCHITECTURE.md` v2.0、`docs/INTERFACES.md` v1.2（含 PR #5 提请的 4 处契约对账回填）、新增 `docs/SKILL_SPEC.md` v1.0、`docs/TASKS.md` v2.0
   - 依赖：T0.2、PR #5（约束库数据，用于 INTERFACES §4 对账）
   - 验收证据：§0.2 核对通过（结果贴 PR）；CI 绿；PR 不 merge，等待 owner 审；合并后由协调者勾选。
+  - 完成记录：[PR #6](https://github.com/foxxo1001/PinContract/pull/6) 已合入 `origin/main`（merge commit `34025e4`，2026-12-13），由协调者于 2026-12-16 在 `p1-tooling` 分支回勾。
 
 ---
 
@@ -122,6 +123,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
   - 依赖：T1.1（或 Phase 0 真实 `.enet` 样本）
   - 产出：`src/tools/netlist/`、`src/tools/firmware/parser.py`、`src/tools/contract/`、`src/cli/init.py`、`configs/schemas/pin_contract.schema.json`（`pin_contract.yaml` v1.0 字段级 Schema，自 T1.2 并入）
   - 验收证据：能从样板自动生成符合 `docs/INTERFACES.md` §3 的 `pin_contract.yaml`（含规范化 SHA-256 哈希与时间戳）；`init` 的 stdout JSON 与退出码严格匹配 INTERFACES §2.5（新建 `Exit 0 applied`、已存在 `Exit 10 CONTRACT_ALREADY_EXISTS`、裸目录 `Exit 10 INVALID_EPRJ3_ENTRY_PATH`）；新建写入走临时文件 + 同目录原子 rename，故障注入证明：写盘失败 → 删除临时文件、目标不存在、`Exit 1` + `error.details.cleanup_verified == true` + `file_hashes_after.contract_sha256 == null`；清理失败 → `Exit 7` + `integrity_anomalies[].state == "EXTRA_RESIDUAL_FILE"`；新建模式不建快照、不返回 `Exit 6`（INTERFACES §2.5）；CI `yaml-schema` 对 `examples/**/pin_contract*.yaml` 做真实字段级校验（反例 `version: 9` 被拦）；单元测试全绿。
+  - 进展（2026-12-16，分支 `p1-tooling`，PR 待审；**未勾选**，待跨模型审 + 合并）：`src/tools/netlist/`、`src/tools/firmware/parser.py`、`src/tools/contract/`、`src/cli/init.py`、`configs/schemas/pin_contract.schema.json` 已落位；`tests/contract/`（哈希 / Schema 等价 / init 新建与覆写 / 故障注入 cleanup_verified 与 EXTRA_RESIDUAL_FILE）与 `tests/cli/test_init_cli.py`（真实子进程 stdout 单 JSON 与 UTF-8）全绿，`python -m pytest -q` 实测 **150 passed**、`python -m ruff check .` 通过。本地夹具为 `tests/fixtures/esp32s3_logic/` 手工逻辑替身（非真实样板）；`examples/**/pin_contract*.yaml` 的 CI Schema 校验与真实 `.enet` 证据待 T0.5/T1.1 补齐后再做最终勾选。
 
 ### 车道 C · EDA 桥接 + 回滚（写逻辑，跨模型审）
 
@@ -130,6 +132,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
   - 产出：`src/tools/tx/snapshot.py`、`tests/rollback/`
   - 验收证据：故障注入单测证明 `.eprj3`、固件与 `pin_contract.yaml` 100% 逐文件 SHA-256 还原，`manifest.json` 状态正确跃迁（`COMMITTED` / `ROLLED_BACK` / `ROLLBACK_FAILED`）。
   - 路径验收需覆盖 `--constraints-dir` 指向工作区根时的默认快照回退，以及环境变量和系统缓存候选重叠时的 `Exit 10` 零写入拦截。见 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议)。
+  - 进展（2026-12-16，分支 `p1-tooling`，PR 待审；**未勾选**，待跨模型审 + 合并）：`src/tools/tx/snapshot.py`、`layout.py`、`plan_cache.py` 与 `tests/rollback/`（`test_snapshot_tx.py` / `test_tx_layout.py`，26 用例）已落位，覆盖逐文件原始字节还原（含 CRLF 保持）、`COMMITTED` / `ROLLED_BACK` / `ROLLBACK_FAILED` 状态跃迁、会话 destroy 先于文件恢复、`EXTRA_RESIDUAL_FILE`、工作区根回退与环境变量/系统缓存重叠 `Exit 10` 零写入；`python -m pytest -q` 实测 **150 passed**。
 - [ ] **T3.2** 把 Phase 0 已验证的 EDA 链路生产化：`lceda-pro` 4.1.126+ headless 桥接器 + 原子脚本归位（含重开 ERC/PCB 校验与「待布线」分类器）
   - 依赖：Phase 0 报告（已实测的 5 个 JS 原子脚本与七条坑）
   - 产出：`src/tools/lceda/`；`scripts/phase0_spikes/*.js` 保持为回归证据，生产副本按逻辑角色归位（`TODO` 位置随 T3.2 定稿，需同步 `AGENTS.md §2` 目录表）
@@ -145,6 +148,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
   - 依赖：Gate 0
   - 产出：`pyproject.toml`（控制台入口 `pincontract`、支持 `python -m pincontract`）、`src/cli/main.py`（包络/退出码/`--format`/全局参数；`--help` 为默认/JSON 调用下唯一非 JSON 输出，显式 `--format markdown` 输出 Markdown）、`tests/cli/`
   - 验收证据：五个子命令在"未实现"状态下返回 `Exit 1 INTERNAL_ERROR` 包络而非崩溃；`pincontract foo` 返回 INTERFACES §1.3 示例 B 的 `unknown` 包络（`Exit 10 UNKNOWN_SUBCOMMAND`）；`pincontract --help` 退出码 0；单测覆盖包络字段与退出码表（0–13 含保留的 13）。
+  - 进展（2026-12-16，分支 `p1-tooling`，PR 待审；**未勾选**，待合并）：`pyproject.toml`、`src/cli/main.py`、`render.py`、`src/tools/exit_codes.py`、`errors.py` 与 `tests/cli/`（32 用例，含 `test_init_cli.py` 真实子进程用例）已落位；`tmp/venv` 内 `pip install -e . --no-deps` 成功，控制台入口 `pincontract --help` 退出码 0、`pincontract foo` 输出 `UNKNOWN_SUBCOMMAND` 包络并返回 10，`python -m pincontract --help` 可用；`python -m pytest -q` 实测 **150 passed**、`python -m ruff check .` 通过。
 
 ---
 
@@ -154,6 +158,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
   - 依赖：T1.2、T1.3、T1.6
   - 产出：`src/cli/audit.py`、`src/tools/contract/state_machine.py`、`src/tools/constraints/`（加载 `configs/mcu/*.yaml` + Schema 校验 + `extends` 合并 + 规则匹配，自 T1.2 并入）、`tests/audit/`、`tests/constraints/`
   - 验收证据：Case 1 预设 ESP32-S3 P0 埋雷（GPIO45 Strapping、PSRAM、ADC2+Wi-Fi、I2C 缺上拉、UART 错接、软硬错配）100% 检出；健康基线 0 条 P0 误报；stdout JSON 严格匹配 `INTERFACES.md` §2.1；零写入哈希断言通过；**不调用任何模型**（无 `--no-llm` 参数）；单测验证 `extends` 合并（49 脚 / 11 规则 / 14 锁定脚）与 11 条 `rule_id` 按 `priority` 10→110 匹配。可选项：拆出 `findings[].category = "PIN_UNAVAILABLE"`（须先改 `mcu_constraints.schema.json` 的 `const`，再同步 INTERFACES §2.1 与 SKILL_SPEC §3.6）。
+  - 进展（2026-12-16，分支 `p1-tooling`，**部分实现，未勾选**）：约束库加载器与规则引擎 `src/tools/constraints/` 落位，`tests/constraints/test_loader.py`（9 用例）覆盖 Schema 校验、`extends` 合并 49 脚 / 11 规则 / 14 锁定脚、反例 `version: 9` 拦截与循环继承检测；`src/tools/contract/state_machine.py` 与 `src/tools/audit/engine.py` 草稿已可导入（本轮修正相对导入层级）。**尚缺**：`src/cli/audit.py` 未接线（`audit` 子命令仍返回 `SUBCOMMAND_NOT_IMPLEMENTED`）、`tests/audit/` 0 用例，Case 1 检出与误报验收未实跑。
 - [ ] **T3.1** 实现确定性非法拦截与追问内核（`pincontract guardrail` + 写前二次硬拦截）
   - 依赖：T1.2、T1.4、T1.6
   - 产出：`src/tools/guardrail/`、`src/cli/guardrail.py`、`tests/guardrail/`
@@ -222,7 +227,7 @@ python scripts/check_doc_links.py            # TODO：T5.0 落地；当前用人
 ## 8. 下游并行车道协作提示（依赖图）
 
 ```text
-[Gate 0: 已合并] ── [T0.7: Skill 形态文档重排（本 PR）]  <-- 先合并，四车道据此开工
+[Gate 0: 已合并（含 T0.7 随 PR #6 合并）] ── [四车道据此开工]
    ├── Lane A (Phase 1): 约束库数据 configs/mcu/*.yaml + configs/schemas/mcu_constraints.schema.json   [T1.2 ✅ PR #5 已合并；余 pin_contract.schema.json 随 T1.3]
    ├── Lane B (Phase 1): ESP32-S3 样板+固件 → 夹具 → 解析器 → pincontract init            [T0.5 → T1.1 → T1.3]
    ├── Lane C (Phase 1): 快照/回滚管理器 → Phase 0 EDA 链路生产化                        [T2.2, T3.2]
