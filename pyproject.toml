@@ -31,6 +31,8 @@ packages = [
   "pincontract.cli",
   "pincontract.tools",
   "pincontract.tools.contract",
+  "pincontract.tools.firmware",
+  "pincontract.tools.netlist",
   "pincontract.tools.tx",
 ]
 
