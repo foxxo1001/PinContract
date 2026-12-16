@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pincontract"
+version = "0.1.0"
+description = "PinContract —— 软硬联动「引脚契约」双向同步的确定性工具脚本层（agent skill 工具侧）"
+readme = "README.md"
+requires-python = ">=3.11"
+# 工具层只依赖 YAML 与 JSON Schema 校验；严禁引入任何模型 SDK（AGENTS.md §5 src/ 行）。
+dependencies = [
+  "PyYAML>=6.0",
+  "jsonschema>=4.18",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+pincontract = "pincontract.cli.main:entry"
+
+# 仓库目录树按 AGENTS.md §2 固定为 src/cli 与 src/tools；安装时把 src 映射为包名 pincontract，
+# 包内因此一律使用相对导入（既可从仓库根以 `src.*` 导入供 pytest 使用，也可安装为 `pincontract.*`）。
+[tool.setuptools]
+packages = [
+  "pincontract",
+  "pincontract.cli",
+  "pincontract.tools",
+  "pincontract.tools.contract",
+]
+
+[tool.setuptools.package-dir]
+pincontract = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+# 真实 lceda-pro 闭环（T0.6 / T3.3 / Case 3）默认不进 CI：显式设置 PINCONTRACT_RUN_EDA=1 才收集。
+markers = [
+  "eda: 需要本机 lceda-pro 的真实 EDA 闭环用例（默认跳过）",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
