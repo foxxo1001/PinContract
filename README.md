@@ -4,13 +4,13 @@
 
 > 参赛项目：嘉立创EDA「AI驱动硬件开发——工具生态热身赛」· AI Agent 赛道  
 > 仓库地址：https://github.com/foxxo1001/PinContract  
-> 当前工程阶段：**Gate 0（工程骨架与接口契约基线）** — 业务实现与本机 EDA 实测尚未开始，所有功能验收项均标记为「未验证 / TODO」。
+> 当前工程阶段：**Phase 1–3 确定性工具链已落位** — `init`/`audit`/`guardrail`/`sync`/`remap` 五个子命令、`SKILL.md` v0 与安装脚本已完成离线实现（`python -m pytest -q` 实测 226 passed）；真实 ESP32-S3 样板、`lceda-pro` 真机 Case 3 与宿主跑测待补。
 
 ## 项目简介
 
-PinContract 以 `pin_contract.yaml` 作为原理图、PCB 与嵌入式固件之间的**上次确认同步基线（Last-Confirmed Baseline）**，为每个信号显式绑定硬件端点与固件宏，采用「**确定性工具与校验层 + 大模型语义推理层 + 嘉立创EDA CLI 实测验收**」架构。
+PinContract 以 `pin_contract.yaml` 作为原理图、PCB 与嵌入式固件之间的**上次确认同步基线（Last-Confirmed Baseline）**，为每个信号显式绑定硬件端点与固件宏，采用「**确定性工具与校验层 + 宿主助手推理层 + 嘉立创EDA CLI 实测验收**」架构（Skill 形态：一份 `SKILL.md` + 一套 `pincontract` 工具脚本）。
 
-首版（v1.1 MVP）聚焦 **1 块 ESP32-S3 单页样板 + 1 套可编译 ESP-IDF 固件 + 1 个 CLI 入口（`pincontract`）**，打通以下核心闭环：
+首版（v2.0 MVP）聚焦 **1 块 ESP32-S3 单页样板 + 1 套可编译 ESP-IDF 固件 + 1 个 Skill（`SKILL.md` + `pincontract` 工具）**，打通以下核心闭环：
 
 - **跨层语义审计（`audit`）**：联合解析 `.eprj3`/`.enet` 网表、ESP-IDF `board_pins.h` 与确定性 ESP32-S3 约束库，精准捕获传统 ERC 查不出来的 Strapping Pin、Flash/PSRAM 占用、USB JTAG、ADC2-WiFi 及软硬错配问题。
 - **硬件单边变更同步固件（`sync`）**：当硬件改了一个 GPIO 时，自动定位仍引用旧脚的固件定义、生成可审查补丁，并用网表比对与编译结果证明两边已对齐；当同一信号双边同时修改时，阻断自动覆盖并展示三方差异等待用户裁决。
@@ -25,6 +25,7 @@ PinContract 以 `pin_contract.yaml` 作为原理图、PCB 与嵌入式固件之�
 - 产品需求文档（v1.1 冲刺收敛版）：[docs/PRD.md](./docs/PRD.md)
 - 系统架构设计（三层架构、模块边界、三方同步状态机）：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 - 接口与数据契约规范（CLI / YAML Schema / `lceda-pro` 桥接协议）：[docs/INTERFACES.md](./docs/INTERFACES.md)
+- Skill 规格与四宿主适配：[docs/SKILL_SPEC.md](./docs/SKILL_SPEC.md)
 - 阶段里程碑与任务拆解追踪（Phase 0–5）：[docs/TASKS.md](./docs/TASKS.md)
 - 测试与验收方案（四项独立维度、埋雷案例、故障注入与模型矩阵）：[docs/TEST_PLAN.md](./docs/TEST_PLAN.md)
 
@@ -80,17 +81,17 @@ PinContract/
 # python scripts/run_eval.py
 ```
 
-## 首版目标验收表（当前全部未验证，待实测填入）
+## 首版目标验收表（离线逻辑夹具已验证部分；真实样板/真机待补）
 
 | 验收维度 | 目标口径 | 当前状态 |
 | :--- | :--- | :--- |
-| **Day 1 真实换脚 Spike** | 本机 `lceda-pro` 4.1.126 副本改标号 + 全量更新 PCB + 重开 ERC/PCB 检查通过，预期飞线标为「待布线」 | 未验证（TODO） |
-| **D1 · 审计命中率与误报** | 预设 ESP32-S3 P0 埋雷全检出，健康基线 0 条 P0 误报，零文件写入 | 未验证（TODO） |
-| **D2a · 合法变更（HW → FW）** | 硬件改脚后补丁准确、固件编译通过、网表与基线对齐 | 未验证（TODO） |
-| **D2b · 合法变更（NL → HW）** | 单信号换脚旧脚脱网、新脚入网、无关端点走线不变、重开校验通过、预期飞线标为「待布线」 | 未验证（TODO） |
-| **D3 · 非法请求与冲突零写入** | 锁定脚 / 电源地 / 非法约束 / 双边冲突均零写入（前后 SHA-256 不变） | 未验证（TODO） |
-| **D4 · 失败原子回滚** | 注入失败后 `.eprj3`、固件与基线 100% 恢复快照（逐文件 SHA-256 验签） | 未验证（TODO） |
-| **模型跑测记录** | P0：至少 1 家主力模型全案例可复现跑测；P1：3 家横向对比 | 未验证（TODO） |
+| **Day 1 真实换脚 Spike** | 本机 `lceda-pro` 4.1.126 副本改标号 + 全量更新 PCB + 重开 ERC/PCB 检查通过，预期飞线标为「待布线」 | 555 副本已通过（T0.4/T0.6 进展）；真实 ESP32-S3 样板待 T0.5 |
+| **D1 · 审计命中率与误报** | 预设 ESP32-S3 P0 埋雷全检出，健康基线 0 条 P0 误报，零文件写入 | 逻辑夹具离线验证通过（`tests/audit` 10 用例）；真实样板待 T1.1 |
+| **D2a · 合法变更（HW → FW）** | 硬件改脚后补丁准确、固件编译通过、网表与基线对齐 | 逻辑夹具离线验证通过（`tests/sync` 22 用例，`syntax_only` 校验）；真实样板待 T1.1 |
+| **D2b · 合法变更（NL → HW）** | 单信号换脚旧脚脱网、新脚入网、无关端点走线不变、重开校验通过、预期飞线标为「待布线」 | 离线 Fake EDA 闭环与回滚通过（`tests/remap` 21 用例）；真机待 T0.5/T3.2 复跑 |
+| **D3 · 非法请求与冲突零写入** | 锁定脚 / 电源地 / 非法约束 / 双边冲突均零写入（前后 SHA-256 不变） | 逻辑夹具离线验证通过（`tests/guardrail` 19 用例 + `tests/sync`）；真实样板待补 |
+| **D4 · 失败原子回滚** | 注入失败后 `.eprj3`、固件与基线 100% 恢复快照（逐文件 SHA-256 验签） | 离线故障注入通过（`tests/sync` + `tests/remap`）；真机回滚待补 |
+| **模型跑测记录** | P0：至少 1 家主力模型全案例可复现跑测；P1：3 家横向对比 | 未验证（宿主跑测待 Phase 4） |
 
 ## 研发里程碑
 
