@@ -15,11 +15,27 @@ from .parser import (
     parse_header_text,
     read_header_text,
 )
+from .patcher import HeaderPatch, MacroChange, build_header_patch
+from .verifier import (
+    ResolvedVerifier,
+    ToolchainUnavailableError,
+    VerificationResult,
+    resolve_verifier,
+    run_verification,
+)
 
 __all__ = [
     "HeaderDocument",
+    "HeaderPatch",
+    "MacroChange",
     "MacroDefinition",
+    "ResolvedVerifier",
+    "ToolchainUnavailableError",
+    "VerificationResult",
+    "build_header_patch",
     "parse_header",
     "parse_header_text",
     "read_header_text",
+    "resolve_verifier",
+    "run_verification",
 ]

@@ -34,8 +34,8 @@ from ..contract.state_machine import (
     StateReport,
     compute_states,
 )
-from ..errors import ToolError
-from ..exit_codes import AUDIT_FINDINGS_P0, INTERNAL_ERROR, OK
+from ..errors import IntegrityMismatchError
+from ..exit_codes import AUDIT_FINDINGS_P0, OK
 from ..firmware.parser import HeaderDocument
 from ..netlist.model import Netlist, PinRef
 
@@ -62,12 +62,15 @@ RECOMMENDATIONS = {
     "ESP32S3_POWER_GROUND_LOCKED": "电源/地网络受保护，不能作为信号迁入或迁出。",
     "BUS_UART_TX_TX_SWAP": "按 TX→RX 交叉连接：MCU 的 TX 应接对端 RX/RXD，RX 接对端 TX/TXD。",
     "BUS_I2C_MISSING_PULLUP": "为 SDA/SCL 各补 4.7k~10k 上拉到 3V3（或在固件启用内部上拉并评估总线电容）。",
+    "SYNC_DRIFT": "硬件单边变更：运行 pincontract sync 生成 board_pins.h 最小补丁，确认后 --apply --confirm；固件单边漂移：首版不自动改板，请人工核对或用 pincontract remap 把硬件迁到固件所用引脚。",
     "HW_ONLY_CHANGED": "运行 pincontract sync 生成 board_pins.h 最小补丁，确认后 --apply --confirm。",
     "FW_ONLY_CHANGED": "首版不自动改板：请人工核对固件改动，或用 pincontract remap 把硬件迁到固件所用引脚。",
     "BASELINE_STALE": "硬件与固件已一致但基线落后：运行 pincontract sync 快进 pin_contract.yaml。",
     "CONFLICT_DIVERGED": "硬件与固件对同一信号改成了不同引脚：用 pincontract sync --resolve <id>=use_hw|use_fw_remap|set_pin:GPIOx|abort 人工裁决。",
+    "THREE_WAY_CONFLICT": "硬件与固件对同一信号改成了不同引脚：用 pincontract sync --resolve <id>=use_hw|use_fw_remap|set_pin:GPIOx|abort 人工裁决。",
     "ORPHAN_HW": "在 pin_contract.yaml 补登记该硬件信号（总线/角色/约束），或清理无用网络。",
     "ORPHAN_FW": "在 pin_contract.yaml 补登记该固件宏对应的信号，或清理无用宏/恢复硬件连接。",
+    "ORPHAN_SIGNAL": "在 pin_contract.yaml 补登记该信号（总线/角色/约束），或清理对应的孤立网络/宏。",
 }
 
 
@@ -101,10 +104,8 @@ def run_audit(
 
     after = targets.digest()
     if not raw_digests_equal(before, after):
-        raise ToolError(
-            "审计期间受保护制品的原始字节哈希发生变化（工具应为纯只读），结果不可信。",
-            exit_code=INTERNAL_ERROR,
-            code="INTEGRITY_MISMATCH",
+        raise IntegrityMismatchError(
+            "审计期间受保护制品的原始字节哈希发生变化（工具应为纯只读），结果不可信。"
         )
     return AuditOutcome(
         exit_code=exit_code,
@@ -156,10 +157,10 @@ def collect_findings(workspace: Workspace, profile: Profile, report: StateReport
         fw_anchor = _fw_anchor(header_file, snapshot)
 
         # 1) 三方状态机告警
-        for severity, rule_id, message in _state_findings(snapshot):
+        for severity, rule_id, category, message in _state_findings(snapshot):
             emit(severity, rule_id, 1000, snapshot.signal_id, {
                 "severity": severity,
-                "category": CATEGORY_SYNC_DRIFT if rule_id != "CONFLICT_DIVERGED" and not rule_id.startswith("ORPHAN_") else (CATEGORY_CONFLICT if rule_id == "CONFLICT_DIVERGED" else CATEGORY_ORPHAN),
+                "category": category,
                 "signal_id": snapshot.signal_id,
                 "rule_id": rule_id,
                 "message": message,
@@ -211,25 +212,26 @@ def collect_findings(workspace: Workspace, profile: Profile, report: StateReport
 
 
 # ---------------------------------------------------------------------- 状态机告警
-def _state_findings(snapshot: SignalSnapshot) -> list[tuple[str, str, str]]:
+def _state_findings(snapshot: SignalSnapshot) -> list[tuple[str, str, str, str]]:
+    """返回 ``(severity, rule_id, category, message)`` 列表（与 INTERFACES §2.1 枚举对齐）。"""
     state = snapshot.state
     sid = snapshot.signal_id
     if state == STATE_HW_ONLY_CHANGED:
-        return [("P0", "HW_ONLY_CHANGED", f"信号 {sid} 的硬件网表已从 {snapshot.base_pin} 改到 {snapshot.hw_pin}，固件仍为 {snapshot.fw_pin}（软硬错配）。")]
+        return [("P0", "SYNC_DRIFT", CATEGORY_SYNC_DRIFT, f"信号 {sid} 的硬件网表已从 {snapshot.base_pin} 改到 {snapshot.hw_pin}，固件仍为 {snapshot.fw_pin}（软硬错配）。")]
     if state == STATE_FW_ONLY_CHANGED:
-        return [("P1", "FW_ONLY_CHANGED", f"信号 {sid} 的固件宏已从 {snapshot.base_pin} 改到 {snapshot.fw_pin}，硬件网表仍为 {snapshot.hw_pin}（固件单边漂移）。")]
+        return [("P1", "SYNC_DRIFT", CATEGORY_SYNC_DRIFT, f"信号 {sid} 的固件宏已从 {snapshot.base_pin} 改到 {snapshot.fw_pin}，硬件网表仍为 {snapshot.hw_pin}（固件单边漂移）。")]
     if state == STATE_BOTH_CONVERGED:
-        return [("P2", "BASELINE_STALE", f"信号 {sid} 的硬件与固件已一致为 {snapshot.hw_pin}，但基线仍记录 {snapshot.base_pin}。")]
+        return [("P2", "BASELINE_STALE", CATEGORY_SYNC_DRIFT, f"信号 {sid} 的硬件与固件已一致为 {snapshot.hw_pin}，但基线仍记录 {snapshot.base_pin}。")]
     if state == STATE_CONFLICT_DIVERGED:
-        return [("P0", "CONFLICT_DIVERGED", f"信号 {sid} 存在双边异值冲突（Base={snapshot.base_pin}, HW={snapshot.hw_pin}, FW={snapshot.fw_pin}）。")]
+        return [("P0", "THREE_WAY_CONFLICT", CATEGORY_CONFLICT, f"信号 {sid} 存在双边异值冲突（Base={snapshot.base_pin}, HW={snapshot.hw_pin}, FW={snapshot.fw_pin}）。")]
     if state == STATE_ORPHAN_HW:
         if snapshot.from_contract:
-            return [("P1", "ORPHAN_FW", f"信号 {sid} 在硬件上仍为 {snapshot.hw_pin}，但固件头文件中找不到宏 {snapshot.fw_macro}。")]
-        return [("P1", "ORPHAN_HW", f"MCU 引脚 {snapshot.hw_pin} 上的网络 {snapshot.hw_net} 未登记进基线（漏定义）。")]
+            return [("P1", "ORPHAN_SIGNAL", CATEGORY_ORPHAN, f"信号 {sid} 在硬件上仍为 {snapshot.hw_pin}，但固件头文件中找不到宏 {snapshot.fw_macro}。")]
+        return [("P1", "ORPHAN_SIGNAL", CATEGORY_ORPHAN, f"MCU 引脚 {snapshot.hw_pin} 上的网络 {snapshot.hw_net} 未登记进基线（漏定义）。")]
     if state == STATE_ORPHAN_FW:
         if snapshot.from_contract:
-            return [("P1", "ORPHAN_HW", f"信号 {sid} 的网络已不在 MCU 任何引脚上，固件宏 {snapshot.fw_macro} 仍指向 {snapshot.fw_pin}。")]
-        return [("P1", "ORPHAN_FW", f"固件宏 {snapshot.fw_macro}（{snapshot.fw_pin}）未登记进基线，硬件上无对应绑定。")]
+            return [("P1", "ORPHAN_SIGNAL", CATEGORY_ORPHAN, f"信号 {sid} 的网络已不在 MCU 任何引脚上，固件宏 {snapshot.fw_macro} 仍指向 {snapshot.fw_pin}。")]
+        return [("P1", "ORPHAN_SIGNAL", CATEGORY_ORPHAN, f"固件宏 {snapshot.fw_macro}（{snapshot.fw_pin}）未登记进基线，硬件上无对应绑定。")]
     return []
 
 
@@ -343,6 +345,8 @@ def _summary(report: StateReport, findings: list[dict[str, Any]]) -> dict[str, i
 
 
 def _reaches(findings: list[dict[str, Any]], fail_on: str) -> bool:
+    if fail_on == "none":
+        return False
     threshold = _FAIL_ON_RANK[fail_on]
     return any(SEVERITY_RANK.get(item["severity"], 99) <= threshold for item in findings)
 

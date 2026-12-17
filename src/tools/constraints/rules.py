@@ -249,7 +249,7 @@ def evaluate_pin_rules(profile: Profile, ctx: PinContext, *, scopes: Iterable[st
                 add(rule, SOURCE_CONTRACT_LOCKED)
             continue
         if rule_id == "ESP32S3_POWER_GROUND_LOCKED":
-            if ctx.mcu_pin and is_power_net(profile, ctx.net, ctx.power_nets):
+            if is_power_net(profile, ctx.net, ctx.power_nets):
                 add(rule, SOURCE_POWER_NET)
             continue
         if ctx.mcu_pin and condition_matches(rule, profile, ctx):

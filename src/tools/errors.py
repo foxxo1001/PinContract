@@ -30,3 +30,17 @@ class ToolError(Exception):
         """返回追加了诊断信息的同一异常（供上层补充上下文后重新抛出）。"""
         self.details.update(extra)
         return self
+
+
+class IntegrityMismatchError(ToolError):
+    """只读命令执行期间受保护制品哈希发生变化（结果不可信，按内部错误处理）。"""
+
+    exit_code = 1
+    code = "INTEGRITY_MISMATCH"
+
+
+class EdaBridgeUnavailableError(ToolError):
+    """lceda-pro 桥接不可用（缺失、版本不符、会话失败或尚未生产化）。"""
+
+    exit_code = 11
+    code = "EDA_BRIDGE_UNAVAILABLE"

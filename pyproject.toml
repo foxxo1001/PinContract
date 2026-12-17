@@ -34,12 +34,19 @@ packages = [
   "pincontract.tools.constraints",
   "pincontract.tools.contract",
   "pincontract.tools.firmware",
+  "pincontract.tools.guardrail",
+  "pincontract.tools.lceda",
   "pincontract.tools.netlist",
+  "pincontract.tools.remap",
+  "pincontract.tools.sync",
   "pincontract.tools.tx",
 ]
 
 [tool.setuptools.package-dir]
 pincontract = "src"
+
+[tool.setuptools.package-data]
+"pincontract.tools.lceda" = ["js/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
