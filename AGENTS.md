@@ -29,6 +29,7 @@ PinContract 面向嘉立创EDA专业版（`.eprj3` + 内置 `lceda-pro` 4.1.126+
 Project/
 ├── AGENTS.md                 # AI 开发总规范（本文件）
 ├── README.md                 # 中文项目说明、架构导览、目标验收表与一键复现指南
+├── .agents/skills/pincontract/ # Agent Skill 说明书层（SKILL.md + references/，四宿主发现入口）
 ├── docs/                     # 工程设计与过程真相源文档
 │   ├── PRD.md                # 产品需求文档（需求范围、用户故事与分项验收口径）
 │   ├── ARCHITECTURE.md       # 系统架构设计（三层架构、模块边界、三方同步状态机、数据流）
@@ -96,7 +97,7 @@ Project/
 
 | 目录 | 编写规范与质量要求 |
 | :--- | :--- |
-| **`src/`** | 严格区分「AI 编排层」与「确定性工具层」；核心函数具备完整类型标注、清晰错误码与结构化日志；单函数职责单一，避免跨层直接耦合。 |
+| **`src/`** | 严格区分「宿主推理层（仓库外）」与「确定性工具层」；核心函数具备完整类型标注、清晰错误码与结构化日志；单函数职责单一，避免跨层直接耦合。 |
 | **`include/`** | 存放 C/C++ 头文件与 ESP-IDF 引脚定义（如 `board_pins.h`）；保持清晰宏命名与注释；工具层生成补丁必须采用最小侵入 Unified Diff，严禁破坏无关宏与注释。 |
 | **`configs/`** | 使用可校验的 YAML/JSON；芯片约束库与 `pin_contract.yaml` 必须有明确版本字段（`version`）与 Schema 校验，不把规则硬编码散落在业务代码中。 |
 | **`scripts/`** | 兼容 Windows PowerShell（项目主开发环境）；支持 `--dry-run` 或副本工作目录；所有脚本以非零退出码明确表达失败，输出机器可解析的结果摘要。 |
@@ -158,10 +159,17 @@ Project/
 
 <!-- model-crew:begin -->
 ## 模型分工（model-crew）
-- 主会话只写代码/应用修复/协调；仓库粗活一律委托子代理（subagent 并行模式，tasks 数组；项目级代理需 agentScope:"both"）：
+- 主会话只写代码/应用修复/协调；仓库粗活一律委托子代理（新版 pi-subagents `subagent` 工具）：
   映射仓库→search；找调用点→grep；diff 审计→audit；测试运行→tests。
+- 新版调用写法（旧参数 `confirmProjectAgents` 已移除）：
+  - 单子代理：`subagent(agent="search", task="…", async=false, options={agentScope:"both"})`
+  - 并行：`subagent(tasks=[{agent:"search", task:"…"}, {agent:"grep", task:"…"}], async=false, options={agentScope:"both"})`
+  - 顺序链：`subagent(chain=[{agent:"search", task:"…"}, {agent:"audit", task:"…"}], async=false, options={agentScope:"both"})`
+  - `agentScope` 放进 `options`（项目级代理用 `options={agentScope:"both"}`）；`tasks` 每项只接受 `{agent, task, cwd?, model?}`。
+  - 新版默认异步后台执行；需要本轮同步拿结果时显式传 `async: false`，后台执行可用 `bg_wait` 等待。
+  - 本机配置启用 `tasks`/`chain` 结构化写法（`disabledFeatures: ["workflow-scripts"]`），不要传 `workflow`/`args`；如需脚本 workflow 须先改该配置。
+  - 需要真 worktree 隔离时传 `worktree: true`（顶层参数）。
 - advisor 只在三时刻咨询：计划锁定前；同一错误第二次出现；结束前批准 diff。
 - search/grep/audit 只读不得改文件；tests 只跑测试/构建命令不得改文件。
-- 需要真 worktree 隔离时用 delegate_task isolation:"worktree"（若可用）。
 - 各环节模型见代理文件 frontmatter；改选择重跑 model-crew。
 <!-- model-crew:end -->
