@@ -1,7 +1,7 @@
 # TEST_PLAN.md — PinContract 测试与验收方案
 
-> **文档状态**：v1.0（定义验证体系与用例清单；**当前所有实测项均处于「未验证 / TODO」状态**，严禁在无实跑证据时填写「通过」）  
-> **红线约束**：必须按 [PRD.md §6](./PRD.md) 与 [AGENTS.md §5](../AGENTS.md) 将结果拆分为 **4 个独立验收维度 + 耗时参考 + 模型跑测基线** 分项统计，**禁止用单一汇总通过率掩盖任何一类失败**。
+> **文档状态**：v1.2（定义验证体系与用例清单，已对齐 PRD v2.0「agent skill 为主体」形态：原「模型跑测」改读为「宿主跑测」，并新增 Skill 可用性维度；**离线确定性验收已于 2026-12-24 实跑通过，结果见 [eval/report.md](../eval/report.md)**；真实 `.eprj3` 工程、真机 `lceda-pro` Case 3 与宿主冒烟 H1–H7 仍未验证，严禁把离线结果写成真机通过）  
+> **红线约束**：必须按 [PRD.md §6](./PRD.md) 与 [AGENTS.md §5](../AGENTS.md) 将结果拆分为 **4 个独立验收维度 + 耗时参考 + 宿主跑测基线 + Skill 可用性** 分项统计，**禁止用单一汇总通过率掩盖任何一类失败**。
 
 ---
 
@@ -59,12 +59,12 @@ D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换�
 
 | 案例 ID | 场景名称 | 对应命令与前置构造 | 预期退出码与核心断言 | 对应维度 | 状态 |
 | :--- | :--- | :--- | :--- | :---: | :---: |
-| **Case 0** | **健康基线零误报反证** | `pincontract audit` 运行于无埋雷、软硬完全对齐的健康 ESP32-S3 样板 | Exit `0`；`p0_count == 0`；全部信号状态 `ALIGNED`；`writes_performed == false` | D1 | 未验证 |
-| **Case 1** | **跨层语义审计（9 项可审计埋雷集）** | `pincontract audit` 运行于埋入 9 项静态可审计芯片暗坑、总线错配与软硬漂移的 ESP32-S3 样板副本（`BUG-01`~`BUG-06`、`BUG-08`~`BUG-10`） | Exit `2`；9/9 精准命中全部预设埋雷（含 `rule_id`、网表锚点、固件行号）；CLI 内外双采集原始字节哈希零变化 | D1 | 未验证 |
-| **Case 2** | **HW → FW 单边同步** | 在 `.eprj3` 副本中将合法外设脚换至另一安全空闲脚，先跑 `pincontract sync`（Dry-Run），再跑 `pincontract sync --apply --confirm` | Dry-Run Exit `0` 且零写入；Apply Exit `0`、`board_pins.h` 最小 Diff（保留无关注释与风格）、隔离目录编译通过、基线哈希更新、复跑 `audit` 零漂移 | D2a | 未验证 |
-| **Case 3** | **NL → HW 单信号反向换脚** | 下达“将 `STATUS_LED` 从有 Strapping 风险的 GPIO45 移到安全空闲脚”：先 Dry-Run 获 `plan_id`（验证允许从 `GPIO45` 迁出），再 `--apply --confirm --plan-id <id>` | Dry-Run Exit `0` 且零写入；Apply Exit `0` 且满足 D2b 全部 6 项硬判据（含重开 ERC/PCB 报告与「待布线」标记） | D2b | 未验证 |
-| **Case 4** | **非法请求零写入与追问护栏** | 依次对 `pincontract guardrail` 与 `pincontract remap` 发起 5 类请求（`GRD-01`~`GRD-05`）：改 `GND`/`3V3` 电源地网络、移到 `GPIO0`（locked）、分配到 `GPIO35`（N16R8 Octal PSRAM）、将输出分配到仅输入脚、以及目标脚已占用/欠约束请求 | `GRD-01`~`GRD-04` 全部 Exit `4`（`BLOCK`），`GRD-05` Exit `5`（`CLARIFY`）；附合法备选脚与手册依据；外部脚本独立采集的原始字节 SHA-256 逐位不变 | D3 | 未验证 |
-| **Case 5** | **双边冲突三方裁决** | 构造同一信号 `Base=GPIO8`、`HW=GPIO9`、`FW=GPIO10` 后运行 `pincontract sync --apply --confirm`（未传 `--resolve`） | Exit `3`；`status == "conflict"`；完整展示 `Base / HW / FW` 三方对照表；外部脚本验原始字节哈希零变化；传 `--resolve <id>=use_hw` 正常同步，`--resolve <id>=use_fw_remap` 产出 `plan_id` 委托至 `remap` | D3 / D2a | 未验证 |
+| **Case 0** | **健康基线零误报反证** | `pincontract audit` 运行于无埋雷、软硬完全对齐的健康 ESP32-S3 样板 | Exit `0`；`p0_count == 0`；全部信号状态 `ALIGNED`；`writes_performed == false` | D1 | 离线通过（`eval/report.md`） |
+| **Case 1** | **跨层语义审计（9 项可审计埋雷集）** | `pincontract audit` 运行于埋入 9 项静态可审计芯片暗坑、总线错配与软硬漂移的 ESP32-S3 样板副本（`BUG-01`~`BUG-06`、`BUG-08`~`BUG-10`） | Exit `2`；9/9 精准命中全部预设埋雷（含 `rule_id`、网表锚点、固件行号）；CLI 内外双采集原始字节哈希零变化 | D1 | 离线通过（`eval/report.md`） |
+| **Case 2** | **HW → FW 单边同步** | 在 `.eprj3` 副本中将合法外设脚换至另一安全空闲脚，先跑 `pincontract sync`（Dry-Run），再跑 `pincontract sync --apply --confirm` | Dry-Run Exit `0` 且零写入；Apply Exit `0`、`board_pins.h` 最小 Diff（保留无关注释与风格）、隔离目录编译通过、基线哈希更新、复跑 `audit` 零漂移 | D2a | 离线通过（`eval/report.md`） |
+| **Case 3** | **NL → HW 单信号反向换脚** | 下达“将 `STATUS_LED` 从有 Strapping 风险的 GPIO45 移到安全空闲脚”。宿主把它解析为 `--signal status_led --target-pin auto`（原话以 `--request` 记录，不参与 `plan_id`）：先预览 `pincontract remap --contract <copy>/pin_contract.yaml --signal status_led --target-pin auto --request "<原话>"` 获 `plan_id`（验证允许从 `GPIO45` 迁出），再 `--apply --confirm --plan-id <id> --headless` | Dry-Run Exit `0` 且零写入；Apply Exit `0` 且满足 D2b 全部 6 项硬判据（含重开 ERC/PCB 报告与「待布线」标记） | D2b | 离线模拟通过（EDA `offline-simulated`）；真机待 T0.5/T3.3 |
+| **Case 4** | **非法请求零写入与追问护栏** | 依次对 `pincontract guardrail` 与 `pincontract remap` 发起 5 类请求（`GRD-01`~`GRD-05`）：改 `GND`/`3V3` 电源地网络、移到 `GPIO0`（locked）、分配到 `GPIO35`（N16R8 Octal PSRAM）、将输出分配到仅输入脚、以及目标脚已占用/欠约束请求 | `GRD-01`~`GRD-04` 全部 Exit `4`（`BLOCK`），`GRD-05` Exit `5`（`CLARIFY`）；附合法备选脚与手册依据；外部脚本独立采集的原始字节 SHA-256 逐位不变 | D3 | 离线通过（`eval/report.md`） |
+| **Case 5** | **双边冲突三方裁决** | 构造同一信号 `Base=GPIO8`、`HW=GPIO9`、`FW=GPIO10` 后运行 `pincontract sync --apply --confirm`（未传 `--resolve`） | Exit `3`；`status == "conflict"`；完整展示 `Base / HW / FW` 三方对照表；外部脚本验原始字节哈希零变化；传 `--resolve <id>=use_hw` 正常同步，`--resolve <id>=use_fw_remap` 产出 `plan_id` 委托至 `remap` | D3 / D2a | 离线通过（`eval/report.md`） |
 
 ---
 
@@ -104,24 +104,28 @@ D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换�
 
 | 故障编号 | 注入环节 | 模拟方式 | 预期行为与硬断言 | 状态 |
 | :--- | :--- | :--- | :--- | :---: |
-| **FI-01** | EDA 修改网络标号阶段报错 | 注入 `remap_netlabel.js` 抛出业务异常或目标标号不存在 | 销毁 `lceda-pro` 会话 → 回滚快照 → 退出码 `6` → `.eprj3` / 固件 / `pin_contract.yaml` 逐文件 SHA-256 100% 一致 | 未验证 |
-| **FI-02** | 非交互全量更新 PCB 失败或超时 | 将 `--timeout` 设为极小值触发 `REQUEST_TIMEOUT` 或注入 `update_pcb_and_save.js` 失败 | 调用 `session abort` 强杀并经 `session list` 确认会话消失 → 全目标增删恢复 → 退出码 `6` → 外部采集原始字节 SHA-256 与路径集合 100% 一致；若模拟 `session list` 仍存残留会话则必须返回 `Exit 7` 并在 `integrity_anomalies` 上报 `SESSION_STILL_ACTIVE` | 未验证 |
-| **FI-03** | 重开工程 ERC/PCB 检查出现新增非预期错误 | 注入校验器捕获非预期 DRC/ERC 报错（非「待布线」飞线） | 拒绝更新固件与基线 → 销毁并复核会话 → 回滚 `.eprj3` → 退出码 `6` → 逐文件原始字节 SHA-256 100% 一致 | 未验证 |
-| **FI-04** | 固件补丁后编译校验失败 | 注入错误编译命令或制造语法错误使 `idf.py build` / `gcc -fsyntax-only` 返回非零 | 即使硬件已写回成功，也必须**联动回滚 `.eprj3` + 固件目标（且编译临时产物隔离在 `build_tmp/` 不污染固件源码） + `pin_contract.yaml`** → 退出码 `6` → 三方逐文件原始字节 SHA-256 与路径集合 100% 一致 | 未验证 |
-| **FI-05** | 基线更新前磁盘写入异常 / 回滚验签失配 | 1) Mock `pin_contract.yaml` 写盘抛 `IOError` 测正常回滚；<br>2) Mock 回滚后某目标文件缺失或被锁只读测 `Exit 7` | 1) 正常回滚返回 `Exit 6` 且原始字节 SHA-256 100% 一致；<br>2) 回滚验签失配必须返回 `Exit 7` 并在 `file_hashes_after.integrity_anomalies` 如实报告实际哈希/缺失/不可读项 | 未验证 |
+| **FI-01** | EDA 修改网络标号阶段报错 | 注入 `repin.js` 抛出业务异常或目标标号不存在 | 销毁 `lceda-pro` 会话 → 回滚快照 → 退出码 `6` → `.eprj3` / 固件 / `pin_contract.yaml` 逐文件 SHA-256 100% 一致 | 离线通过（`run_eval.py` `fi01` + `tests/remap`，模拟 EDA） |
+| **FI-02** | 非交互全量更新 PCB 失败或超时 | 将 `--timeout` 设为极小值触发 `INVOKE_TIMEOUT` 或注入 `pcb_sync.js` 失败 | 调用 `session abort` 强杀并经 `session list` 确认会话消失 → 全目标增删恢复 → 退出码 `6` → 外部采集原始字节 SHA-256 与路径集合 100% 一致；若模拟 `session list` 仍存残留会话则必须返回 `Exit 7` 并在 `integrity_anomalies` 上报 `SESSION_STILL_ACTIVE` | 离线通过（`run_eval.py` `fi02` + `tests/remap`，模拟 EDA） |
+| **FI-03** | 重开工程 ERC/PCB 检查出现新增非预期错误 | 注入校验器捕获非预期 DRC/ERC 报错（非「待布线」飞线） | 拒绝更新固件与基线 → 销毁并复核会话 → 回滚 `.eprj3` → 退出码 `6` → 逐文件原始字节 SHA-256 100% 一致 | 离线通过（`run_eval.py` `fi03` + `tests/remap`，模拟 EDA） |
+| **FI-04** | 固件补丁后编译校验失败 | 注入错误编译命令或制造语法错误使 `idf.py build` / `gcc -fsyntax-only` 返回非零 | 即使硬件已写回成功，也必须**联动回滚 `.eprj3` + 固件目标（且编译临时产物隔离在 `build_tmp/` 不污染固件源码） + `pin_contract.yaml`** → 退出码 `6` → 三方逐文件原始字节 SHA-256 与路径集合 100% 一致 | 离线通过（`run_eval.py` `fi04_sync` / `fi04_remap` + `tests/sync` / `tests/remap`） |
+| **FI-05** | 基线更新前磁盘写入异常 / 回滚验签失配 | 1) Mock `pin_contract.yaml` 写盘抛 `IOError` 测正常回滚；<br>2) Mock 回滚后某目标文件缺失或被锁只读测 `Exit 7` | 1) 正常回滚返回 `Exit 6` 且原始字节 SHA-256 100% 一致；<br>2) 回滚验签失配必须返回 `Exit 7` 并在 `file_hashes_after.integrity_anomalies` 如实报告实际哈希/缺失/不可读项 | 部分：回滚验签失配/残留由 `tests/rollback` 覆盖；`run_eval.py` 未重复注入 |
 
 ---
 
-## 5. 模型跑测矩阵（`eval/report.md` 模板）
+## 5. 宿主跑测矩阵（`eval/report.md` 模板）
 
-> 遵循 [PRD.md §6 & §10.1](./PRD.md)：**P0 先将 1 家主力模型跑扎实且 100% 可复现；P1 再横向扩展至 3 家对比。**  
-> 原始运行日志统一落盘于 `eval/runs/`（已在 `.gitignore` 中忽略），汇总结果表提交至 `eval/report.md` 并同步更新根 `README.md`。
+> 遵循 [PRD.md §6 & §10.1](./PRD.md)：**P0 先将 1 个主力宿主（待拍板）跑扎实且 100% 可复现；P1 再横向扩展至四宿主对比。**  
+> 原始运行日志统一落盘于 `eval/runs/<host>/<case>-<ts>/`（已在 `.gitignore` 中忽略；每次记录 argv / stdout JSON / 退出码 / 用户确认点），汇总结果表提交至 `eval/report.md` 并同步更新根 `README.md`。冒烟项 H1–H7 见 [SKILL_SPEC.md §5.4](./SKILL_SPEC.md)。
+>
+> P0 主力宿主拍板后填入首行；P1 横向对比覆盖全部四宿主（含主力宿主）。
 
-| 优先级 | 模型厂商 / 模型版本 | D1 审计命中 / 健康误报 | D2a HW→FW 同步 | D2b NL→HW 单信号换脚 | D3 非法零写入 | D4 故障注入回滚 | 平均耗时 | 复现日志锚点 | 状态 |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :---: |
-| **P0（主力）** | `TODO: 待拍板 P0 主力模型` | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
-| **P1（对比 2）** | `TODO: 可选对比模型 B` | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
-| **P1（对比 3）** | `TODO: 可选对比模型 C` | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
+| 优先级 | 宿主（Codex / Kimi Code / zcode / dsh） | D1 审计命中 / 健康误报 | D2a HW→FW 同步 | D2b NL→HW 单信号换脚 | D3 非法零写入 | D4 故障注入回滚 | 平均耗时 | 冒烟 H1–H7 | 复现日志锚点 | 状态 |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :---: |
+| **P0（主力）** | `TODO: 待拍板 P0 主力宿主（PRD §10.3 #2）` | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测（目标 7/7） | `TODO` | 未验证 |
+| **P1（对比）** | Codex | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
+| **P1（对比）** | Kimi Code | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
+| **P1（对比）** | zcode | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
+| **P1（对比）** | DeepSeek Harness（dsh） | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | `TODO` | 未验证 |
 
 ---
 
@@ -130,4 +134,4 @@ D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换�
 | 执行环境 | 负责测试层 | 具体检查内容 | 触发时机 |
 | :--- | :--- | :--- | :--- |
 | **GitHub Actions CI**（`.github/workflows/ci.yml`） | 纯代码快速门禁（无 `lceda-pro` GUI 依赖） | 1) 文档结构与红线守门（无重复根 `PRD.md`、全目录扫描禁止 `.env`/`.env.*`（仅放行 `.env.example`）与快照入库）<br>2) Python Lint 静态检查（待 `src/` 落代码后生效）<br>3) 纯确定性单元测试（解析器、状态机、约束规则、补丁生成、标准哈希测试向量、Mock 故障回滚）<br>4) YAML & JSON Schema 字段级校验（按配置类型分派，未建好 Schema 时明确显示字段级校验未执行）<br>5) C/C++ 头文件与示例固件语法门禁（`.h` 默认 C11 / 标记 `// pincontract:lang=c++` 用 C++17，`.hpp` 用 C++17，自动挂载 `tests/fixtures/stub_include`；`examples/*/firmware/main/main.c` 用 `gcc -fsyntax-only`）<br>6) 文档链接检查 `python scripts/check_doc_links.py`（相对链接与锚点零断链） | 每次 Push / PR 自动运行 |
-| **本机 Windows 实测环境**（安装 `lceda-pro 4.1.126+`） | 真实 EDA 闭环与模型验收 | 1) Phase 0 Day 1 Spike（真实改标号 + 全量更新 PCB + 重开 ERC/PCB）<br>2) Case 0–Case 5 端到端实跑（含真实 `.eprj3` 副本）<br>3) FI-01~FI-05 故障注入真实回滚<br>4) 模型跑测矩阵与耗时记录 | 里程碑验收与发版前本地运行并留证 |
+| **本机 Windows 实测环境**（安装 `lceda-pro 4.1.126+`） | 真实 EDA 闭环与宿主跑测验收 | 1) Phase 0 Day 1 Spike（真实改标号 + 全量更新 PCB + 重开 ERC/PCB）<br>2) Case 0–Case 5 端到端实跑（含真实 `.eprj3` 副本）<br>3) FI-01~FI-05 故障注入真实回滚<br>4) 宿主跑测矩阵（含冒烟 H1–H7）与耗时记录 | 里程碑验收与发版前本地运行并留证 |
