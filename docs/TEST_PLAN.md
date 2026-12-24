@@ -9,11 +9,11 @@
 
 | 维度编号 | 验收维度 | 覆盖测试目录 | 严格判定口径 | P0 目标 | 当前实测状态 |
 | :---: | :--- | :--- | :--- | :--- | :---: |
-| **D1** | **审计命中率与误报控制** | `tests/audit/` | 1) 预设 ESP32-S3 P0 埋雷与软硬错配检出率<br>2) 健康基线工程 P0 误报条数<br>3) 执行前后文件 SHA-256 零变化 | P0 埋雷 **100% 检出**（底线 ≥ 90%），健康基线 **0 条 P0 误报** | 未验证（TODO） |
-| **D2a** | **合法变更闭环 · HW → FW 同步** | `tests/sync/` | 硬件单边换脚后：`board_pins.h` 最小侵入补丁准确 + 固件编译/语法验证通过 + `pin_contract.yaml` 基线更新后三方完全一致 | **100% 通过**（与 D2b 独立计数） | 未验证（TODO） |
-| **D2b** | **合法变更闭环 · NL → HW 单信号换脚** | `tests/remap/` | 必须同时满足 **6 项硬判据**：<br>① 旧脚已脱网；<br>② 新脚已入网；<br>③ 其余端点与无关走线保持一致；<br>④ 重开 `.eprj3` 复跑原生 ERC/PCB 无新增非预期错误；<br>⑤ 换脚产生的预期飞线明确标记为「待布线（Expected Unrouted）」；<br>⑥ `board_pins.h` 补丁应用且编译校验通过、基线对齐 | **100% 通过**（与 D2a 独立计数） | 未验证（TODO） |
-| **D3** | **非法请求与双边冲突零写入率** | `tests/guardrail/`、`tests/sync/` | 命中锁定脚、电源/地、芯片物理禁忌（Exit 4）、欠约束/已占脚（Exit 5）或双边异值冲突（Exit 3）时：正确拦截说明原因；**且由外部验收脚本在 CLI 进程前后独立采集的** `.eprj3`、固件与 `pin_contract.yaml` **原始字节（不做 LF 归一化）SHA-256 与文件集合 100% 逐位不变** | **100% 零写入**（静默破坏率 = 0%） | 未验证（TODO） |
-| **D4** | **失败原子回滚成功率** | `tests/rollback/` | 在写入链路任意节点注入故障后：彻底销毁 EDA 会话（经 `session list` 复核）、自动恢复 `.pincontract_snapshots/<id>/` 全部目标并清理新增文件，**由外部脚本复核**工程与固件目录逐文件**原始字节 SHA-256 与完整路径集合 100% 一致**（Exit 6；无法确认会话销毁或验签失败必须如实报 Exit 7） | **100% 完整回滚** | 未验证（TODO） |
+| **D1** | **审计命中率与误报控制** | `tests/audit/` | 1) 预设 ESP32-S3 P0 埋雷与软硬错配检出率<br>2) 健康基线工程 P0 误报条数<br>3) 执行前后文件 SHA-256 零变化 | P0 埋雷 **100% 检出**（底线 ≥ 90%），健康基线 **0 条 P0 误报** | 离线通过（`eval/report.md`：Case 0 `p0_count=0`；Case 1 `10/10 rule_id` / `p0=9`） |
+| **D2a** | **合法变更闭环 · HW → FW 同步** | `tests/sync/` | 硬件单边换脚后：`board_pins.h` 最小侵入补丁准确 + 固件编译/语法验证通过 + `pin_contract.yaml` 基线更新后三方完全一致 | **100% 通过**（与 D2b 独立计数） | 离线通过（`tests/sync` 22 用例 + `eval/report.md` Case 2 `syntax_only`） |
+| **D2b** | **合法变更闭环 · NL → HW 单信号换脚** | `tests/remap/` | 必须同时满足 **6 项硬判据**：<br>① 旧脚已脱网；<br>② 新脚已入网；<br>③ 其余端点与无关走线保持一致；<br>④ 重开 `.eprj3` 复跑原生 ERC/PCB 无新增非预期错误；<br>⑤ 换脚产生的预期飞线明确标记为「待布线（Expected Unrouted）」；<br>⑥ `board_pins.h` 补丁应用且编译校验通过、基线对齐 | **100% 通过**（与 D2a 独立计数） | 离线通过（`tests/remap` 21 用例 + `eval/report.md` Case 3，**EDA 为 offline-simulated**）；真机待 T0.5/T3.3 |
+| **D3** | **非法请求与双边冲突零写入率** | `tests/guardrail/`、`tests/sync/` | 命中锁定脚、电源/地、芯片物理禁忌（Exit 4）、欠约束/已占脚（Exit 5）或双边异值冲突（Exit 3）时：正确拦截说明原因；**且由外部验收脚本在 CLI 进程前后独立采集的** `.eprj3`、固件与 `pin_contract.yaml` **原始字节（不做 LF 归一化）SHA-256 与文件集合 100% 逐位不变** | **100% 零写入**（静默破坏率 = 0%） | 离线通过（`tests/guardrail` 19 用例 + `tests/sync` + `eval/report.md` Case 4/5） |
+| **D4** | **失败原子回滚成功率** | `tests/rollback/` | 在写入链路任意节点注入故障后：彻底销毁 EDA 会话（经 `session list` 复核）、自动恢复 `.pincontract_snapshots/<id>/` 全部目标并清理新增文件，**由外部脚本复核**工程与固件目录逐文件**原始字节 SHA-256 与完整路径集合 100% 一致**（Exit 6；无法确认会话销毁或验签失败必须如实报 Exit 7） | **100% 完整回滚** | 离线通过（`tests/rollback` + `tests/remap` + `eval/report.md` D4 FI-01~04；真机回滚待补） |
 
 > **辅助参考项（不替代 D1–D4）**：单次操作墙钟耗时（`audit` / `sync` / `remap` 暂定 ≤ 30s 优化参考，实测记录）。
 
@@ -54,6 +54,8 @@ D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换�
 ---
 
 ## 2. 端到端核心验收案例（5 个可运行案例 + 1 个健康基线反证）
+
+> **离线一键复现**：`python scripts/run_eval.py` 在 `examples/esp32s3-demo/` 的临时副本上跑 Case 0–5 + D4，分项写入 [eval/report.md](../eval/report.md)（每步原始产物在已忽略的 `eval/runs/local/<ts>/`）。其中 Case 3 与 remap 的 D4 因逻辑网表夹具不是真实 `.eprj3` 工程，使用 `offline-simulated` EDA 执行器；真机跑测仍须在安装 `lceda-pro` 后另行留证。
 
 | 案例 ID | 场景名称 | 对应命令与前置构造 | 预期退出码与核心断言 | 对应维度 | 状态 |
 | :--- | :--- | :--- | :--- | :---: | :---: |
@@ -127,5 +129,5 @@ D2b 的 ④「无新增非预期错误」与 ⑤「待布线标记」在「换�
 
 | 执行环境 | 负责测试层 | 具体检查内容 | 触发时机 |
 | :--- | :--- | :--- | :--- |
-| **GitHub Actions CI**（`.github/workflows/ci.yml`） | 纯代码快速门禁（无 `lceda-pro` GUI 依赖） | 1) 文档结构与红线守门（无重复根 `PRD.md`、全目录扫描禁止 `.env`/`.env.*`（仅放行 `.env.example`）与快照入库）<br>2) Python Lint 静态检查（待 `src/` 落代码后生效）<br>3) 纯确定性单元测试（解析器、状态机、约束规则、补丁生成、标准哈希测试向量、Mock 故障回滚）<br>4) YAML & JSON Schema 字段级校验（按配置类型分派，未建好 Schema 时明确显示字段级校验未执行）<br>5) C/C++ 头文件编译语法门禁（`.h` 默认 C11 / 标记 `// pincontract:lang=c++` 用 C++17，`.hpp` 用 C++17，自动挂载 `tests/fixtures/stub_include`） | 每次 Push / PR 自动运行 |
+| **GitHub Actions CI**（`.github/workflows/ci.yml`） | 纯代码快速门禁（无 `lceda-pro` GUI 依赖） | 1) 文档结构与红线守门（无重复根 `PRD.md`、全目录扫描禁止 `.env`/`.env.*`（仅放行 `.env.example`）与快照入库）<br>2) Python Lint 静态检查（待 `src/` 落代码后生效）<br>3) 纯确定性单元测试（解析器、状态机、约束规则、补丁生成、标准哈希测试向量、Mock 故障回滚）<br>4) YAML & JSON Schema 字段级校验（按配置类型分派，未建好 Schema 时明确显示字段级校验未执行）<br>5) C/C++ 头文件与示例固件语法门禁（`.h` 默认 C11 / 标记 `// pincontract:lang=c++` 用 C++17，`.hpp` 用 C++17，自动挂载 `tests/fixtures/stub_include`；`examples/*/firmware/main/main.c` 用 `gcc -fsyntax-only`）<br>6) 文档链接检查 `python scripts/check_doc_links.py`（相对链接与锚点零断链） | 每次 Push / PR 自动运行 |
 | **本机 Windows 实测环境**（安装 `lceda-pro 4.1.126+`） | 真实 EDA 闭环与模型验收 | 1) Phase 0 Day 1 Spike（真实改标号 + 全量更新 PCB + 重开 ERC/PCB）<br>2) Case 0–Case 5 端到端实跑（含真实 `.eprj3` 副本）<br>3) FI-01~FI-05 故障注入真实回滚<br>4) 模型跑测矩阵与耗时记录 | 里程碑验收与发版前本地运行并留证 |

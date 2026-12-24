@@ -89,12 +89,12 @@ flowchart TD
 | **Layer H · 宿主助手（仓库外）** | Codex / Kimi Code / zcode / dsh | 解析自然语言为结构化参数；按 SKILL.md 编排调用；解释 JSON；Exit 3/5 追问；apply 前确认；如实转述退出码与 `writes_performed` | **无直接文件写权限**；不手写 EDA 坐标；不凭记忆给引脚号；不替用户确认；不改写工具结论 |
 | **Layer 1 · 工具脚本入口层** | `src/cli/` | 解析子命令参数（`init`/`audit`/`guardrail`/`sync`/`remap`）、加载配置、校验 `--apply` / `--confirm` / `--plan-id` / `--resolve`、输出统一 stdout JSON/Markdown 与规范退出码；默认/JSON 调用下 `--help` 为唯一非 JSON 输出（显式 `--format markdown` 输出 Markdown） | 不内嵌芯片规则、不直接解析 `.enet`、不直接操作 `.eprj3`；**不调用任何模型** |
 | **Layer 2 · 网表与基线引擎** | `src/tools/netlist/` & `src/tools/contract/` | 解析 `.enet` / `.eprj3` 提取主控 `U1` 引脚-网络-端点拓扑；读写并 Schema 校验 `pin_contract.yaml`；运行三方同步状态机；计算规范化 SHA-256 哈希 | 不直接修改 `.esch2`/`.epcb2` 图形文件；不自行裁决双边冲突 |
-| **Layer 2 · 芯片约束与护栏** | `src/tools/constraints/` & `src/tools/guardrail/` | 加载 `configs/` 下 ESP32-S3 profile YAML（数据与 Schema **已随 PR #5 落位**：`esp32_s3_generic` / `esp32_s3_n16r8` + `mcu_constraints.schema.json`；加载器与继承/规则匹配单测仍为 TODO，T1.4）；执行 Strapping / Flash / Octal PSRAM / USB JTAG / ADC2-WiFi / 输入脚 / 总线拓扑审计；提供写前二次硬拦截与合法空闲脚筛选（`alternatives[]` / `candidate_pins[]`） | 不硬编码规则到业务逻辑中；不依赖任何模型给出拦截结论 |
+| **Layer 2 · 芯片约束与护栏** | `src/tools/constraints/` & `src/tools/guardrail/` | 加载 `configs/` 下 ESP32-S3 profile YAML（数据与 Schema **已随 PR #5 落位**：`esp32_s3_generic` / `esp32_s3_n16r8` + `mcu_constraints.schema.json`；加载器与继承/规则匹配单测已落位 `tests/constraints`，T1.4）；执行 Strapping / Flash / Octal PSRAM / USB JTAG / ADC2-WiFi / 输入脚 / 总线拓扑审计；提供写前二次硬拦截与合法空闲脚筛选（`alternatives[]` / `candidate_pins[]`） | 不硬编码规则到业务逻辑中；不依赖任何模型给出拦截结论 |
 | **Layer 2 · 固件补丁与编译校验** | `src/tools/firmware/` | 解析 `board_pins.h` 宏定义（含行号与风格）；生成最小侵入 Unified Diff 补丁；调用 `idf.py build` 或 `gcc`/`clang -fsyntax-only` 验证编译通过 | 不重写无关业务代码、不破坏原有注释与宏格式、不发起硬件反向改板 |
 | **Layer 2 · EDA 桥接层** | `src/tools/lceda/` & `scripts/phase0_spikes/*.js`（Phase 0 已验证原子脚本，生产化时归位） | 通过 `LCEDA_PRO_BIN` 驱动 `lceda-pro`（`doctor`/`open --headless`/`invoke --code-file`/`session close --destroy`/`abort`/`session list`）；封装网表导出、四步换脚写序列（摘脚 → 改导线 → 改标号 → 修对端）、非交互全量更新 PCB（`importChanges(undefined, true)` + `save()`）、重开 ERC/PCB 校验与「待布线」飞线分类 | 不硬编码本机绝对路径；不直接手写 `.esch2`/`.epcb2` 原始坐标；严禁泄漏未关闭会话；不使用实测为 no-op 的 `pcb_Net.setNetlist` |
 | **Layer 2 · 事务快照与回滚** | `src/tools/tx/` | 写前对 `.eprj3`、固件目录、`pin_contract.yaml` 建立带逐文件 SHA-256 清单的原子快照；事务失败时**先销毁并复核 EDA 会话**，再完整恢复并逐文件验签 | 快照落点按 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议) 校验 |
 
-> **已删除**：v1.0 的「Layer 2 · AI Agent 编排层（`src/agent/`：Planner / Auditor / Clarifier / LlmAdapter）」。`src/agent/` 目录不再规划（`src/README.md` 待 T5.0 同步）。
+> **已删除**：v1.0 的「Layer 2 · AI Agent 编排层（`src/agent/`：Planner / Auditor / Clarifier / LlmAdapter）」。`src/agent/` 目录不再规划；`src/README.md` 已随 T5.0 同步。
 
 ---
 

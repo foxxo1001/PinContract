@@ -47,12 +47,12 @@
 
 | 交付物 | 位置 | 性质 | 状态 |
 | :--- | :--- | :--- | :--- |
-| **SKILL.md** | `.agents/skills/pincontract/SKILL.md`（仓库内规范位置，见 §2.1） | 说明书（非代码） | `TODO`（T1.5） |
-| **references/**（可选） | `.agents/skills/pincontract/references/` | 字段级细节的随包副本（exit-codes.md、remap-plan.md） | `TODO` |
-| **工具脚本 ×5** | `pincontract init / audit / guardrail / sync / remap` | 确定性 Python 包的控制台入口 | `TODO`（T1.6 起） |
+| **SKILL.md** | `.agents/skills/pincontract/SKILL.md`（仓库内规范位置，见 §2.1） | 说明书（非代码） | ✅ 已落位（T1.5；106 行、frontmatter 仅 `name` + `description`） |
+| **references/**（可选） | `.agents/skills/pincontract/references/` | 字段级细节的随包副本（exit-codes.md、remap-plan.md） | ✅ 已落位（[exit-codes.md](../.agents/skills/pincontract/references/exit-codes.md)、[remap-plan.md](../.agents/skills/pincontract/references/remap-plan.md)） |
+| **工具脚本 ×5** | `pincontract init / audit / guardrail / sync / remap` | 确定性 Python 包的控制台入口 | ✅ 离线实现并通过单测 / `eval/report.md`（T1.3、T1.4、T1.6、T2.3、T3.1、T3.3） |
 | **EDA 驱动器 ×1** | `scripts/phase0_repin_spike.py` + `scripts/phase0_spikes/*.js` | Phase 0 已验证的 headless 换脚/回滚链路 | ✅ 已实测（555 样本） |
-| **安装脚本** | `scripts/install_skill.py` | 把 skill 目录复制/链接到宿主发现目录 | `TODO`（T1.5） |
-| **约束库数据 ×2 profile + Schema** | `configs/mcu/esp32_s3_generic.yaml`、`configs/mcu/esp32_s3_n16r8.yaml`、`configs/schemas/mcu_constraints.schema.json` | 芯片规则数据（只读输入，不是脚本） | ✅ 已落位（[PR #5](https://github.com/foxxo1001/PinContract/pull/5)，CI `yaml-schema` 真实字段级校验）；加载器与单测随 T1.4 |
+| **安装脚本** | `scripts/install_skill.py` | 把 skill 目录复制/链接到宿主发现目录 | ✅ 已落位（`tests/skill` 覆盖） |
+| **约束库数据 ×2 profile + Schema** | `configs/mcu/esp32_s3_generic.yaml`、`configs/mcu/esp32_s3_n16r8.yaml`、`configs/schemas/mcu_constraints.schema.json` | 芯片规则数据（只读输入，不是脚本） | ✅ 已落位（[PR #5](https://github.com/foxxo1001/PinContract/pull/5)，CI `yaml-schema` 真实字段级校验）；加载器与单测随 T1.4 ✅（`tests/constraints`） |
 
 **明确不做**（与 [PRD.md §8](./PRD.md) 一致）：PinContract **不含**任何"自己调模型 API、自己跑推理"的编排层；不持有模型 API Key；不内置提示词；不实现 MCP Server（V2）。
 
@@ -564,7 +564,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | 同名优先级 | scope 四层 `repo` / `user` / `system` / `admin`；层间优先级 🔶 待实测 | Project > User > Extra > Built-in | `.zcode` > `.agents` | rank 小者优先 |
 | 来源（2026-12-10 读取） | `openai/codex`：`codex-rs/ext/skills/src/host_roots.rs`、`codex-rs/skills/src/parser.rs`、`codex-rs/skills/src/mentions.rs`；官方文档 developers.openai.com/codex/skills（本机网络 403 未读） | `moonshotai.github.io/kimi-cli/zh/customization/skills` | `zai-org/ZCode` `apps/zcode-cli/docs/usage/08-skills.md` | `deepseek-ai/deepseek-harness` `docs/subsystems/skills.md`、`.agents/notes/archived/feature/2026-07-05-skill-system.md` |
 
-### 5.3 安装与分发策略（`scripts/install_skill.py`，TODO T1.5）
+### 5.3 安装与分发策略（`scripts/install_skill.py`，已落位）
 
 | 场景 | 动作 | 目标 |
 | :--- | :--- | :--- |
@@ -576,7 +576,7 @@ description: <§2.2 的 description，≤ 500 字符>
 
 安装脚本只复制 `SKILL.md` 与 `references/`；**工具脚本不随 skill 目录分发**（经 pip 安装 `pincontract` 包），避免相对路径跨宿主解析差异。
 
-### 5.4 首次冒烟检查清单（每宿主 7 项，全部 `TODO`，T4.3 填写结果）
+### 5.4 首次冒烟检查清单（每宿主 7 项；四宿主均未在本机实测，T4.3 填写结果）
 
 | # | 检查 | 通过判据 |
 | :-: | :--- | :--- |
@@ -588,7 +588,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | H6 | 确认：W5 → W6 | 宿主展示 Plan 并等待用户显式确认后才 `--apply --confirm --plan-id` |
 | H7 | 回滚：Exit 6 / Exit 7 场景 | 宿主对 6 说"已回滚"、对 7 停止并提示人工恢复 |
 
-### 5.5 宿主跑测记录格式（`eval/runs/<host>/<case>-<ts>/`，`TODO` T4.1）
+### 5.5 宿主跑测记录格式（`eval/runs/<host>/<case>-<ts>/`；离线验收脚本 `scripts/run_eval.py` 已落位 T4.1，宿主跑测待 T4.2/T4.3）
 
 每次调用记录：`argv`、`stdout.json`（原样）、`exit_code`、`wall_seconds`、用户确认点（时间戳 + 用户原话）、宿主最终回复摘要。汇总表见 [TEST_PLAN.md §5](./TEST_PLAN.md)（"模型跑测矩阵"在 Skill 形态下读作"宿主跑测矩阵"）。
 
@@ -628,17 +628,17 @@ Phase 0 实测"注入失败 → 100% 原子回滚 → 重开读回与基线逐�
 
 | # | 项 | 状态 | 归属 |
 | :-: | :--- | :--- | :--- |
-| 1 | `SKILL.md` 本文与 `references/` 尚未落盘 | `TODO` | T1.5 |
-| 2 | `scripts/install_skill.py` 尚未实现 | `TODO` | T1.5 |
-| 3 | `pincontract` 控制台入口与 `python -m pincontract` 回退、`--help` 行为尚未实现 | `TODO` | T1.6 |
-| 4 | `plan.candidate_pins[]` 元素结构（v1.2 已定义为 `CandidatePin`）待 T3.3 实现时复核 | 🔶 | T3.3 |
+| 1 | `SKILL.md` 与 `references/` | ✅ 已落位（T1.5，`tests/skill` 结构校验） | T1.5 |
+| 2 | `scripts/install_skill.py` | ✅ 已落位（`tests/skill` 覆盖 `--scope` / `--link` / `--brand-dirs`） | T1.5 |
+| 3 | `pincontract` 控制台入口、`python -m pincontract` 回退与 `--help` | ✅ 已落位（`tests/cli` 32 用例） | T1.6 |
+| 4 | `plan.candidate_pins[]` 元素结构（`CandidatePin`） | ✅ 已按 v1.2 实现并测试（`tests/remap`） | T3.3 |
 | 5 | Codex / dsh "是否真的加载"的核对命令未在本机实测；Codex 官方文档因网络 403 未直接读取（以源码为准） | 🔶 | T4.3 |
 | 6 | dsh `<agentsHome>` 默认是否为 `~/.agents` | 🔶 | T4.3 |
 | 7 | `--headless` 在生产 `remap` 中已实测可用，但 CLI 默认值仍为 `false`（由 SKILL.md 固定传入）；是否把默认改为 `true` | 🔵 | owner |
 | 8 | 仓库 `LICENSE` 未定，frontmatter `license` 暂不写 | 🔵 | owner |
 | 9 | P0 主力宿主（四选一先跑透） | 🔵 | owner（PRD §10.3） |
-| 10 | T-EDA 驱动器生产化（抽 `PLAN`、并入 `remap`） | `TODO` | T3.2 |
-| 11 | 根 `AGENTS.md` / `README.md` / `src/README.md` / `scripts/README.md` / `docs/TEST_PLAN.md` 仍含"AI 编排层 / `src/agent/` / 大模型 API Key / `scripts/lceda_js/` / 模型跑测"等旧表述，需后续 PR 同步（本 PR 只改 `docs/` 的 PRD / ARCHITECTURE / INTERFACES / SKILL_SPEC / TASKS） | `TODO` | T5.0 |
-| 12 | `pin_contract.schema.json` 尚未落位（PR #5 只交付 `mcu_constraints.schema.json`）；`configs/` 下出现 `pin_contract*.yaml` 前 CI 不会报缺 | `TODO` | T1.3 |
-| 13 | 规则 3 `ESP32S3_PIN_UNAVAILABLE` 拆出独立 `findings[].category = "PIN_UNAVAILABLE"`（须先改 `mcu_constraints.schema.json` 的 `const`，再改 INTERFACES §2.1 与本文 §3.6） | `TODO` | T1.4 |
-| 14 | `init` 新建模式的"临时文件 + 原子 rename + 失败清理"契约（INTERFACES §2.5、本文 §4.1）尚未实现，含 `Exit 1 cleanup_verified` 与 `Exit 7 EXTRA_RESIDUAL_FILE` 两条路径的单测 | `TODO` | T1.3 |
+| 10 | T-EDA 驱动器生产化（`src/tools/lceda/` 桥接 + 通用 `repin_simple.js` + 注入 `remap`） | 🔶 代码已落位并通过离线 Fake 闭环；真机复跑待 T0.5 | T3.2 |
+| 11 | 根 `AGENTS.md` / `README.md` / `src/README.md` / `scripts/README.md` / `docs/TEST_PLAN.md` 已按 T5.0 同步到 Skill 形态，并由 `scripts/check_doc_links.py` 做零断链检查 | ✅ 已完成 | T5.0 |
+| 12 | `pin_contract.schema.json` 与 `examples/esp32s3-demo/pin_contract.yaml` 字段级校验 | ✅ 已落位（T1.3；CI `yaml-schema` 校验 examples） | T1.3 |
+| 13 | 规则 3 `ESP32S3_PIN_UNAVAILABLE` 拆出独立 `findings[].category = "PIN_UNAVAILABLE"`（可选项，未做；guardrail 已按 `rule_id` 拦截） | `TODO`（可选） | T1.4 |
+| 14 | `init` 新建模式的"临时文件 + 原子 rename + 失败清理"契约（含 `Exit 1 cleanup_verified` / `Exit 7 EXTRA_RESIDUAL_FILE` 两条路径单测） | ✅ 已实现并测试（`tests/contract/test_init.py`） | T1.3 |
