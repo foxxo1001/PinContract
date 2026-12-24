@@ -35,3 +35,6 @@ tmp/
 .pi/
 LiIon-555-Breathing-Light/
 tmp_venv.log
+
+# loop-workflow runtime state
+.loop-workflow/

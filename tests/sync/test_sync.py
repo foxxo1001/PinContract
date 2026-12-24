@@ -340,3 +340,68 @@ def test_toolchain_unavailable_is_exit12_zero_write(run_cli, tmp_path):
     assert envelope["error"]["code"] == "TOOLCHAIN_UNAVAILABLE"
     assert envelope["writes_performed"] is False
     assert protected_snapshot(demo) == before
+
+
+def test_exit8_after_commit_when_delegated_plan_persist_fails(run_cli, tmp_path, monkeypatch):
+    """混合批次：COMMITTED 后委托计划缓存写失败 → Exit 8 如实报告已提交，并可重试 Dry-Run。"""
+    from src.tools.constraints.loader import load_profile
+    from src.tools.contract.loader import load_workspace
+    from src.tools.firmware.parser import parse_header
+    from src.tools.netlist.parser import parse_netlist
+    from src.tools.sync import engine as sync_engine
+    from src.tools.sync.engine import SyncRequest, run_sync
+
+    demo = prepare_demo(run_cli, tmp_path)
+    make_conflict(demo)
+    rename_mcu_pin(demo, "IO4", "IO12")  # status_led HW_ONLY_CHANGED，与 uart_tx 冲突同批
+
+    def boom(*_args, **_kwargs):
+        raise OSError("injected plan cache I/O failure after COMMITTED")
+
+    monkeypatch.setattr(sync_engine, "_persist_delegated_plan", boom)
+    workspace = load_workspace(contract=None, constraints_dir=CONSTRAINTS, cwd=demo)
+    profile = load_profile(workspace.constraints_dir, workspace.profile)
+    netlist = parse_netlist(workspace.netlist_path)
+    header = parse_header(workspace.firmware_header)
+
+    outcome = run_sync(
+        workspace,
+        profile,
+        netlist,
+        header,
+        SyncRequest(
+            apply=True,
+            confirm=True,
+            resolves=("uart_tx=use_fw_remap",),
+            verify_mode="syntax_only",
+            env=plan_env(tmp_path),
+            cwd=demo,
+        ),
+    )
+
+    assert outcome.exit_code == 8
+    assert outcome.status == "error" and outcome.writes_performed is True
+    assert outcome.error["code"] == "DELEGATED_PLAN_FAILED_AFTER_COMMIT"
+    assert outcome.error["details"]["contract_path"] == (
+        demo / "pin_contract.yaml"
+    ).resolve().as_posix()
+    data = outcome.data
+    assert data["mode"] == "apply" and data["baseline_updated"] is True
+    assert data["snapshot"]["status"] == "COMMITTED" and data["snapshot"]["rolled_back"] is False
+    assert data["delegated_plans"] == []
+    failure = data["delegated_plan_failures"][0]
+    assert failure["signal_id"] == "uart_tx" and failure["stage"] == "persist"
+    assert "#define PIN_STATUS_LED      12" in (demo / HEADER).read_text(encoding="utf-8")
+
+    monkeypatch.undo()
+    retry = run_cli(
+        *sync_args("--resolve", "uart_tx=use_fw_remap"),
+        cwd=demo,
+        env=plan_env(tmp_path / "retry"),
+    )
+    assert retry.returncode == 0, retry.stdout + retry.stderr
+    retry_data = json.loads(retry.stdout)["data"]
+    assert retry_data["mode"] == "dry_run"
+    plans = retry_data["delegated_plans"]
+    assert len(plans) == 1 and plans[0]["signal_id"] == "uart_tx"
+    assert plans[0]["plan_file"].endswith(".json")
