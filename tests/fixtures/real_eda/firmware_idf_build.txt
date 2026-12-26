@@ -1,0 +1,5 @@
+command: idf.py build (ESP-IDF v6.1, target esp32s3, patched PIN_STATUS_LED=2 copy)
+exit_code: 0
+[1079/1079] cmd.exe /C "cd /D <repo>\tmp\idf_real_verify\build && <idf-python> <idf>\components\partition_table\check_sizes.py --offset 0x8000 partition --type app <repo>\tmp\idf_real_verify\build\partition_table\partition-table.bin <repo>\tmp\idf_real_verify\build\esp32s3_real.bin"
+esp32s3_real.bin binary size 0x29780 bytes. Smallest app partition is 0x100000 bytes. 0xd6880 bytes (84%) free.
+Project build complete. (sdkconfig CONFIG_IDF_TARGET="esp32s3"; patched board_pins.h contains PIN_STATUS_LED=2)

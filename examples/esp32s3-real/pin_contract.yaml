@@ -1,0 +1,136 @@
+version: '1.0'
+baseline:
+  confirmed_at: '2026-12-26T17:43:20+08:00'
+  confirmed_by: init
+  eprj3_path: hardware/esp32s3-real/esp32s3-real.eprj3
+  netlist_path: hardware/esp32s3-real/exports/esp32s3-real-Schematic.enet
+  firmware_pin_header: firmware/main/board_pins.h
+  firmware_project_dir: firmware
+  hashes:
+    eprj3_tree_sha256: 1f71e98d4bf11ac9cb49c7c974c9f04fa0f80111e9f3ce026aace3919c4e7731
+    netlist_sha256: 8aaf8299a26afd6702ff24a77c8f16fd922490fdbe3d4b6b5b6dd6cdec34e495
+    firmware_header_sha256: d1aa7bc0e54375f91a4d114e5638f47ecc9779d9045ddedf6c35ffc8626bf909
+    contract_content_sha256: 4b107b22a86a2477398067565eb4f4d9d781354c86a229ef6a8289bdc8d83ff7
+  mcu:
+    designator: U1
+    part: ESP32-S3-WROOM-1-N16R8
+    profile: esp32_s3_n16r8
+    wifi_enabled: true
+locked_pins:
+- GPIO0
+- GPIO19
+- GPIO20
+signals:
+- id: adc_vbat
+  bus: ADC
+  role: ADC_IN
+  hw:
+    mcu_pin: GPIO1
+    pad_number: '39'
+    net: VBAT_SENSE
+    endpoints:
+    - R1.2
+    - R2.1
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_ADC_VBAT
+    value: 1
+    style: integer
+  constraints:
+    adc_required: true
+- id: oled_i2c_scl
+  bus: I2C0
+  role: SCL
+  hw:
+    mcu_pin: GPIO9
+    pad_number: '17'
+    net: I2C0_SCL
+    endpoints:
+    - J3.3
+    - R6.1
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_OLED_I2C_SCL
+    value: 9
+    style: integer
+  constraints:
+    pullup_required: true
+    voltage_domain: 3V3
+- id: oled_i2c_sda
+  bus: I2C0
+  role: SDA
+  hw:
+    mcu_pin: GPIO8
+    pad_number: '12'
+    net: I2C0_SDA
+    endpoints:
+    - J3.4
+    - R5.1
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_OLED_I2C_SDA
+    value: 8
+    style: integer
+  constraints:
+    pullup_required: true
+    voltage_domain: 3V3
+- id: status_led
+  bus: GPIO
+  role: OUTPUT
+  hw:
+    mcu_pin: GPIO4
+    pad_number: '4'
+    net: LED_STAT
+    endpoints:
+    - R8.1
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_STATUS_LED
+    value: 4
+    style: integer
+- id: uart_rx
+  bus: UART1
+  role: RX
+  hw:
+    mcu_pin: GPIO18
+    pad_number: '11'
+    net: UART1_RXD
+    endpoints:
+    - J2.3
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_UART_RX
+    value: 18
+    style: integer
+- id: uart_tx
+  bus: UART1
+  role: TX
+  hw:
+    mcu_pin: GPIO17
+    pad_number: '10'
+    net: UART1_TXD
+    endpoints:
+    - J2.2
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_UART_TX
+    value: 17
+    style: gpio_num_enum
+- id: user_button
+  bus: GPIO
+  role: INPUT
+  hw:
+    mcu_pin: GPIO14
+    pad_number: '22'
+    net: BTN_USER
+    endpoints:
+    - SW1.1
+  fw:
+    file: firmware/main/board_pins.h
+    macro: PIN_USER_BUTTON
+    value: 14
+    style: integer
+locked_pin_reasons:
+  GPIO0: BOOT Strapping（上电采样启动模式）
+  GPIO19: USB D-（USB-Serial-JTAG）
+  GPIO20: USB D+（USB-Serial-JTAG）

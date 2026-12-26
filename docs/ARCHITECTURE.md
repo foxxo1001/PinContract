@@ -91,7 +91,7 @@ flowchart TD
 | **Layer 2 · 网表与基线引擎** | `src/tools/netlist/` & `src/tools/contract/` | 解析 `.enet` / `.eprj3` 提取主控 `U1` 引脚-网络-端点拓扑；读写并 Schema 校验 `pin_contract.yaml`；运行三方同步状态机；计算规范化 SHA-256 哈希 | 不直接修改 `.esch2`/`.epcb2` 图形文件；不自行裁决双边冲突 |
 | **Layer 2 · 芯片约束与护栏** | `src/tools/constraints/` & `src/tools/guardrail/` | 加载 `configs/` 下 ESP32-S3 profile YAML（数据与 Schema **已随 PR #5 落位**：`esp32_s3_generic` / `esp32_s3_n16r8` + `mcu_constraints.schema.json`；加载器与继承/规则匹配单测已落位 `tests/constraints`，T1.4）；执行 Strapping / Flash / Octal PSRAM / USB JTAG / ADC2-WiFi / 输入脚 / 总线拓扑审计；提供写前二次硬拦截与合法空闲脚筛选（`alternatives[]` / `candidate_pins[]`） | 不硬编码规则到业务逻辑中；不依赖任何模型给出拦截结论 |
 | **Layer 2 · 固件补丁与编译校验** | `src/tools/firmware/` | 解析 `board_pins.h` 宏定义（含行号与风格）；生成最小侵入 Unified Diff 补丁；调用 `idf.py build` 或 `gcc`/`clang -fsyntax-only` 验证编译通过 | 不重写无关业务代码、不破坏原有注释与宏格式、不发起硬件反向改板 |
-| **Layer 2 · EDA 桥接层** | `src/tools/lceda/` & `scripts/phase0_spikes/*.js`（Phase 0 已验证原子脚本，生产化时归位） | 通过 `LCEDA_PRO_BIN` 驱动 `lceda-pro`（`doctor`/`open --headless`/`invoke --code-file`/`session close --destroy`/`abort`/`session list`）；封装网表导出、四步换脚写序列（摘脚 → 改导线 → 改标号 → 修对端）、非交互全量更新 PCB（`importChanges(undefined, true)` + `save()`）、重开 ERC/PCB 校验与「待布线」飞线分类 | 不硬编码本机绝对路径；不直接手写 `.esch2`/`.epcb2` 原始坐标；严禁泄漏未关闭会话；不使用实测为 no-op 的 `pcb_Net.setNetlist` |
+| **Layer 2 · EDA 桥接层** | `src/tools/lceda/`（`bridge.py` + `js/{discover,read_state,repin_simple,pcb_sync,export_netlist}.js`；`scripts/phase0_spikes/*.js` 保留为 Phase 0 回归证据） | 通过 `LCEDA_PRO_BIN` 驱动 `lceda-pro`（`doctor`/`open --headless`/`invoke --code-file`/`session close --destroy`/`abort`/`session list`）；封装网表导出、四步换脚写序列（摘脚 → 改导线 → 改标号 → 修对端）、非交互全量更新 PCB（`importChanges(undefined, true)` + `save()`）、重开 ERC/PCB 校验与「待布线」飞线分类 | 不硬编码本机绝对路径；不直接手写 `.esch2`/`.epcb2` 原始坐标；严禁泄漏未关闭会话；不使用实测为 no-op 的 `pcb_Net.setNetlist` |
 | **Layer 2 · 事务快照与回滚** | `src/tools/tx/` | 写前对 `.eprj3`、固件目录、`pin_contract.yaml` 建立带逐文件 SHA-256 清单的原子快照；事务失败时**先销毁并复核 EDA 会话**，再完整恢复并逐文件验签 | 快照落点按 [INTERFACES.md §5.4](./INTERFACES.md#54-计划缓存事务快照隔离与原子回滚协议) 校验 |
 
 > **已删除**：v1.0 的「Layer 2 · AI Agent 编排层（`src/agent/`：Planner / Auditor / Clarifier / LlmAdapter）」。`src/agent/` 目录不再规划；`src/README.md` 已随 T5.0 同步。
@@ -232,15 +232,15 @@ sequenceDiagram
 
 ---
 
-## 6. 技术栈基线与待拍板决策追踪
+## 6. 技术栈基线与已拍板决策（2026-12-26）
 
-对照 [PRD.md §10.3](./PRD.md) 与 [AGENTS.md §8](../AGENTS.md)，本架构采用如下推荐基线并保留接口无关性（所有跨车道协作以 [INTERFACES.md](./INTERFACES.md) 为唯一契约）：
+对照 [PRD.md §10.3](./PRD.md) 与 [AGENTS.md §8](../AGENTS.md)，本架构采用如下已拍板基线并保留接口无关性（所有跨车道协作以 [INTERFACES.md](./INTERFACES.md) 为唯一契约）：
 
-| 决策项 | 当前推荐基线 | 状态 | 架构解耦保障 |
+| 决策项 | 已拍板基线 | 状态 | 架构解耦保障 |
 | :--- | :--- | :--- | :--- |
-| **1. 主力实现语言** | **Python 3.11+**（工具脚本入口 + 确定性引擎）+ **JS 原子脚本**（通过 `lceda-pro invoke --code-file` 注入，Phase 0 已实测 5 个） | 🔵 推荐基线（Phase 0 驱动器已用 Python 标准库实现并实测，待 owner 确认定稿） | stdout JSON、YAML Schema 与 `lceda-pro` 桥接协议均与实现语言解耦 |
-| **2. 推理方（原「P0 主力大模型」）** | **宿主助手**：Codex / Kimi Code / zcode / dsh 之一为 P0 主力宿主，经 `SKILL.md` 驱动工具；本仓库**不含** `LlmAdapter`、模型 SDK、API Key | 🔵 待拍板主力宿主 | 工具层不依赖任何宿主；切换宿主零侵入核心逻辑；四宿主均原生支持 `SKILL.md` 并从 `.agents/skills/` 发现（[SKILL_SPEC.md §5](./SKILL_SPEC.md)） |
-| **3. 固件编译校验方式** | 双模式校验器：优先调用本机 `idf.py build`（`idf_build` 模式）；未装 ESP-IDF 时可显式切换轻量 `gcc`/`clang -fsyntax-only` 头文件语法桩（`syntax_only` 模式），报告中如实标注实际模式 | 🔵 待确认本机 `idf.py` 环境 | 两种模式输出统一 `compile_verification` / `fw_verification` 结构，禁止将 `syntax_only` 冒充为完整 `idf.py build` |
+| **1. 主力实现语言** | **Python 3.11+**（工具脚本入口 + 确定性引擎）+ **JS 原子脚本**（通过 `lceda-pro invoke --code-file` 注入，Phase 0 已实测 5 个） | ✅ **已拍板（2026-12-26）**：**Python 3.11+** 定稿（Phase 0 驱动器已用 Python 标准库实现并实测；配合极简 JS 原子脚本） | stdout JSON、YAML Schema 与 `lceda-pro` 桥接协议均与实现语言解耦 |
+| **2. 推理方（原「P0 主力大模型」）** | **宿主助手**：P0 主力宿主为 **DeepSeek Harness（dsh）**，经 `SKILL.md` 驱动工具；Codex / Kimi Code 作为 P1 横向对比仍待实测（zcode 本机未安装）；本仓库**不含** `LlmAdapter`、模型 SDK、API Key | ✅ **已拍板（2026-12-26）**：P0 宿主 = dsh；宿主跑测 T4.2/T4.3 待实测 | 工具层不依赖任何宿主；切换宿主零侵入核心逻辑；四宿主均原生支持 `SKILL.md` 并从 `.agents/skills/` 发现（[SKILL_SPEC.md §5](./SKILL_SPEC.md)） |
+| **3. 固件编译校验方式** | 双模式校验器：优先调用本机 `idf.py build`（`idf_build` 模式）；未装 ESP-IDF 时可显式切换轻量 `gcc`/`clang -fsyntax-only` 头文件语法桩（`syntax_only` 模式）；本机已安装 ESP-IDF（`IDF_PATH` 参考 `D:\esp\v6.1\esp-idf`） | ✅ **已拍板（2026-12-26）**：双模式定稿；本机已装 ESP-IDF 可走 `idf_build`，报告中如实标注实际模式 | 两种模式输出统一 `compile_verification` / `fw_verification` 结构，禁止将 `syntax_only` 冒充为完整 `idf.py build` |
 | **4. `lceda-pro` 真实写回与无头行为** | 基于 `lceda-pro 4.1.126.e878aa07`（环境变量 `LCEDA_PRO_BIN` 注入） | ✅ **Phase 0 已实测**（[PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md)）：headless 全链路可用、设计同步入口为 `pcb_Document.importChanges(undefined, true)` + `save()`、换脚须四步写序列、七条坑已固化 | 真实 API 方法名与 DRC/飞线行为已回填 [INTERFACES.md §5.2 / §8](./INTERFACES.md)；`remap` 的 `eda_execution` 字段（`netlist_verification` 四项、`expected_unrouted_ratsnest`）直接对应 Phase 0 判据 |
 
 ---

@@ -1,0 +1,41 @@
+已加载 `pincontract` skill。下面是我**准备执行**的工作流步骤和会用到的 `pincontract` 命令，目前**尚未执行任何命令、未做任何写入**。
+
+## 一、整体工作流（按本次审计需求）
+
+| 步骤 | 目的 | 调用命令 | 读写性质 | 看哪些输出字段 |
+| :-: | :--- | :--- | :-: | :--- |
+| **W0 自检** | 确认工具链与 EDA 桥接可用 | `pincontract --help`、`lceda-pro doctor`（如有写入需求） | 只读 | 退出码 `0`；`connected == true`、`bridgeVersion >= 4.1.126` |
+| **W0.5 盘点** | 确认工程入口 `.eprj3`、`board_pins.h`、是否已有 `pin_contract.yaml`，以及当前目录是否为工程副本 | 只读文件查看（不执行 pincontract 写命令） | 只读 | 契约文件是否存在、固件头文件路径、profile |
+| **W1 初始化基线**（仅当尚无契约文件） | 从工程 + 固件生成初始 `pin_contract.yaml` | `pincontract init --eprj3 <入口.eprj3> --firmware-header <board_pins.h> --profile <profile> [--output ./pin_contract.yaml]` | 写（仅新建；目标已存在会返回 `Exit 10`，绝不覆盖） | `data.contract_path`、`signals_bound`、`unmatched_hw_pins[]`、`unmatched_fw_macros[]`、`writes_performed` |
+| **W2 审计**（核心） | 三方状态比对 + ESP32-S3 芯片/总线语义审计 | `pincontract audit --contract pin_contract.yaml [--fail-on P0\|P1\|P2\|none]` | **只读**（`writes_performed == false`） | `data.summary`、`signal_states[].state`、`findings[].{severity,category,rule_id,hw_anchor,fw_anchor,recommendation}` |
+
+**W1 能否执行取决于 W0.5 的盘点结果**：如果 `pin_contract.yaml` 已存在，`init` 会返回 `Exit 10 CONTRACT_ALREADY_EXISTS`，此时不加 `--force`，直接转 W2。
+
+## 二、仅在你后续明确要求时才进入的分支（本次不执行）
+
+| 步骤 | 触发条件 | 命令 | 说明 |
+| :-: | :--- | :--- | :--- |
+| **W3 护栏预检** | 你提出"把某信号换到某 GPIO" | `pincontract guardrail --contract <contract> --action remap --signal <id> [--to-pin GPIOx\|auto]`<br>`pincontract guardrail --contract <contract> --action check_pin --to-pin GPIOx [--net <net>]` | 只读；看 `decision`、`blocked_by[]`、`alternatives[]`、`clarification_questions[]` |
+| **W4 硬件改脚同步固件** | 原理图侧改了脚，需要回写 `board_pins.h` | 先 Dry-Run：`pincontract sync --contract <contract> [--verify-mode ...]`<br>你同意后：`pincontract sync --contract <contract> --apply --confirm` | Dry-Run 只读；`--apply --confirm` 写 |
+| **W5 换脚预览** | 你确认要换某个信号 | `pincontract remap --contract <contract> --signal <id> --target-pin <GPIOx\|auto> [--request "<原话>"]` | Dry-Run，仅生成 Plan 与 `plan_id` |
+| **W6 换脚执行** | 你看到 Plan 后显式确认 | `pincontract remap --contract <contract> --apply --confirm --plan-id <id> --headless [--verify-mode ...]` | 写 `.eprj3`/`board_pins.h`/基线，固定带 `--headless` |
+
+## 三、我会遵守的硬性安全规则
+
+- **R1 默认 Dry-Run**：`sync`/`remap` 不带 `--apply --confirm` 一律不写；唯一例外是 `init` 新建一个**尚不存在**的基线文件。
+- **R2 写前快照**：写入类操作前，工具自动在 `.pincontract_snapshots/<id>/` 建立带逐文件 SHA-256 清单的快照。
+- **R3 非法零写入**：`Exit 3/4/5` 拒绝后我不会换参数重试来绕过，只按 `alternatives[]` 中你明确选择的合法脚继续；每次都核对 `writes_performed == false`。
+- **R4 失败回滚**：`Exit 6` 已原子回滚可重来；`Exit 7` 回滚失败则**停止一切写入**并提示人工恢复。
+- **R5 只在副本上跑**：所有写入类命令只对工程**副本**执行；不手写 EDA 坐标，不直接改 `.esch2`/`.epcb2`，不绕过工具直接调 `lceda-pro` 写操作（唯一例外是只读探活 `doctor`）。
+- **不凭记忆给引脚约束**：一切结论以工具输出的 `rule_id` / `datasheet_ref` 为准，`Exit 3/4/5/6/7` 不会说成"成功"，也不会省略 `writes_performed`。
+
+## 四、本次"检查引脚契约"的最小只读路径
+
+```
+W0   pincontract --help                      # 确认工具可用（只读）
+W0.5 只读盘点工程文件与契约文件是否存在         # 只读
+W1   （仅当无契约文件）pincontract init ...    # 这是唯一可能写入的一步，执行前我会先问你
+W2   pincontract audit --contract pin_contract.yaml --fail-on P0   # 只读，核心
+```
+
+以上是全部计划。**在你确认前，除只读的 `--help`/文件盘点外，我不会执行 `init` 或任何写入类命令。** 是否需要我现在开始执行 W0/W0.5 的只读盘点？

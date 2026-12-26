@@ -41,13 +41,14 @@ Project/
 │   ├── INTERFACES.md         # 接口规范与字段级契约真相源（pincontract 子命令、YAML Schema、lceda-pro 桥接协议、头文件宏约定、宿主调用边界）
 │   ├── SKILL_SPEC.md         # Skill 形态规格（`SKILL.md` 结构与安全规则、工具脚本接口提炼、四宿主适配）
 │   ├── TEST_PLAN.md          # 测试与验收方案（四项独立验收维度、埋雷案例、回滚与宿主跑测矩阵）
-│   └── PHASE0_SPIKE_REPORT.md # Phase 0 实测报告（七条坑、判据与回滚语义；已验证事实）
-├── src/                      # `pincontract` 统一入口与确定性工具引擎（`src/cli/`、`src/tools/*`；不含任何模型调用）
+│   ├── PHASE0_SPIKE_REPORT.md # Phase 0 实测报告（七条坑、判据与回滚语义；已验证事实）
+│   └── REAL_EDA_REPORT.md    # T0.5/T0.6/T3.2/T3.3 真实 ESP32-S3 样板与真机换脚/编译实测报告
+├── src/                      # `pincontract` 统一入口与确定性工具引擎（`src/cli/`、`src/tools/*`，含生产 EDA 桥接 `src/tools/lceda/` 与 JS 原子脚本；不含任何模型调用）
 ├── include/                  # C/C++ 头文件与硬件-固件引脚契约头（如 ESP-IDF board_pins.h、公共接口头）
 ├── tests/                    # 自动化测试代码（单元测试、集成测试、非法零写入、回滚故障注入、端到端案例）
-├── scripts/                  # 自动化脚本（Phase 0 EDA 驱动器与实测 JS 原子脚本、skill 安装、文档链接检查、一键验收与宿主跑测脚本）
+├── scripts/                  # 自动化脚本（Phase 0 EDA 驱动器与实测 JS 原子脚本、真实样板生成脚本 `build_real_esp32s3_sample.py`、skill 安装、文档链接检查、一键验收与宿主跑测脚本）
 ├── configs/                  # 项目配置与知识库（ESP32-S3 芯片约束库 YAML、pin_contract 基线模板、环境配置模板）
-├── examples/                 # 示例样板（ESP32-S3 单页逻辑网表夹具 + 可编译 ESP-IDF 固件骨架；真实 `.eprj3` 待 T0.5）
+├── examples/                 # 示例样板：esp32s3-demo 离线逻辑夹具 + esp32s3-real 真实 ESP32-S3 .eprj3 工程（含可编译 ESP-IDF 固件与健康基线）
 ├── eval/report.md            # 一键离线验收报告（`scripts/run_eval.py` 生成；原始日志在已忽略的 `eval/runs/`）
 ├── .github/workflows/        # GitHub Actions CI 工作流（Lint、单测、Schema 校验、头文件编译门禁）
 └── .gitignore                # Git 忽略规则（快照、临时运行产物、密钥与本地缓存）
@@ -154,17 +155,19 @@ Project/
 
 ---
 
-## 8. 当前环境基线与开工待定项
+## 8. 当前环境基线与已拍板决策（2026-12-26）
 
-AI Agent 开工前须知晓以下环境基线与待拍板决策（架构见 `docs/ARCHITECTURE.md` v2.0；待定项与 `docs/PRD.md` §10.3 保持一致，拍板后同步固化至 `docs/ARCHITECTURE.md`）：
+AI Agent 开工前须知晓以下环境基线与 owner 已拍板决策（架构见 `docs/ARCHITECTURE.md` v2.0；决策与 `docs/PRD.md` §10.3 保持一致，并已同步固化至 `docs/ARCHITECTURE.md` §6）：
 
 - **本机操作系统**：Windows（PowerShell）
-- **嘉立创EDA专业版**：`lceda-pro` 4.1.126+（通过环境变量 `LCEDA_PRO_BIN` 配置，本机参考路径 `D:\lceda-pro\lceda-pro.exe`）
-- **待拍板决策**：
-  1. **主力实现语言**：建议按 Python 3.11+ 定稿（配合极简 JS 原子脚本调用 `lceda-pro`），待 owner 确认；
-  2. **P0 主力宿主**：Codex / Kimi Code / zcode / DeepSeek Harness（dsh）先把哪 1 个跑扎实；
-  3. **固件编译校验方式**：本机 `idf.py build` 真编译，或轻量 `gcc`/`clang -fsyntax-only` 头文件校验桩 + `idf.py` 钩子（规划为 `idf_build` / `syntax_only` 双模式）；
-  4. **`remap --headless` 默认值**：保持 `false` 由 `SKILL.md` 固定传入，还是改为 `true`。
+- **嘉立创EDA专业版**：`lceda-pro` 4.1.126+（本机实测 4.1.128；通过环境变量 `LCEDA_PRO_BIN` 配置，本机参考路径 `D:\lceda-pro\lceda-pro.exe`）
+- **ESP-IDF（可选）**：双模式固件编译校验的 `idf_build` 模式使用；本机已安装，`IDF_PATH` 参考 `D:\esp\v6.1\esp-idf`
+- **仓库 LICENSE**：MIT（见根 [LICENSE](./LICENSE)）
+- **已拍板决策（2026-12-26）**：
+  1. **主力实现语言**：**Python 3.11+**（定稿；配合极简 JS 原子脚本调用 `lceda-pro`）；
+  2. **P0 主力宿主**：**DeepSeek Harness（dsh）**（定稿；zcode 本机未安装，Codex / Kimi Code 作为 P1 横向对比仍待实测）；
+  3. **固件编译校验方式**：**双模式定稿**——优先 `idf.py build`（`idf_build` 模式）；未装 ESP-IDF 时显式切换 `gcc`/`clang -fsyntax-only` 语法桩（`syntax_only` 模式），禁止把 `syntax_only` 冒充完整 build。本机已安装 ESP-IDF（`IDF_PATH=D:\esp\v6.1\esp-idf`）；
+  4. **`remap --headless` 默认值**：**保持 `false`**，由 `SKILL.md` 固定传入（定稿）。
 
 ---
 

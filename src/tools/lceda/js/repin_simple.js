@@ -1,11 +1,19 @@
-// Production generic single-signal re-pin (idle target pin): reshape the signal
-// wire onto the target MCU pin, move the net label anchor onto the new geometry,
-// and save the schematic. Target pin must currently have no wire (guardrail
-// treats occupied pins as CLARIFY), so no donor-net repair is needed.
+// Production generic single-signal re-pin (idle target pin).
+//
+// Runs inside the JLCEDA Pro editor command space via:
+//   lceda-pro invoke --session <id> --code-file src/tools/lceda/js/repin_simple.js --args '{...}'
+//
+// Measured on lceda-pro 4.1.128: `sch_PrimitiveWire.setState_Line` rejects every
+// non-orthogonal segment ("modify failed!") and replaces the wire primitive id,
+// while `sch_SourcePrimitiveWire.add` accepts an orthogonal polyline directly.
+// So the re-pin is done as: remove the old signal wire (its net label goes with
+// it) -> add the orthogonal route supplied by the Python driver -> add the net
+// label on the new wire -> settle -> save. The Python driver computes the route
+// from live pin geometry (see bridge._orthogonal_route).
 //
 // args: { projectId, schematicName, pageName, signalNet, targetComponentId,
 //         targetPinId, targetPinNumber, targetPinX, targetPinY,
-//         wireId, newLine, labelId, labelAnchor:{x,y,rotation} }
+//         wireId, newLine: [[x,y],...], labelAnchor:{x,y,rotation} }
 
 const A = __CLI__.args;
 if (!A) throw new Error("args required");
@@ -43,6 +51,24 @@ if (typeof pick.getState_NoConnected === "function" && pick.getState_NoConnected
   throw new Error("NO_CONNECT_BLOCKED: target pin " + want + " is marked No-Connect");
 }
 
+// Guard: normalize a wire line (flat [x1,y1,...] or nested [[x,y],...]) to points.
+function toPoints(line) {
+  const pts = [];
+  if (!Array.isArray(line)) return pts;
+  if (line.length && typeof line[0] === "number") {
+    for (let i = 0; i + 1 < line.length; i += 2) pts.push([line[i], line[i + 1]]);
+  } else {
+    for (const pt of line) {
+      if (Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === "number") pts.push([pt[0], pt[1]]);
+    }
+  }
+  return pts;
+}
+function touches(line, x, y) {
+  const tol = 1.5;
+  return toPoints(line).some(pt => Math.abs(pt[0] - x) <= tol && Math.abs(pt[1] - y) <= tol);
+}
+
 const steps = {};
 const w0 = await eda.sch_PrimitiveWire.get(A.wireId);
 if (!w0) throw new Error("signal wire not found: " + A.wireId);
@@ -50,10 +76,6 @@ steps.before = { wire: { id: A.wireId, net: w0.getState_Net(), line: w0.getState
 
 // No wire may already touch the target pin (occupied target would merge nets).
 const allWires = await eda.sch_PrimitiveWire.getAll();
-function touches(line, x, y) {
-  const tol = 1.5;
-  return (line || []).some(pt => Math.abs(pt[0] - x) <= tol && Math.abs(pt[1] - y) <= tol);
-}
 for (const w of allWires) {
   if (w.getState_PrimitiveId() === A.wireId) continue;
   if (touches(w.getState_Line(), A.targetPinX, A.targetPinY)) {
@@ -61,28 +83,43 @@ for (const w of allWires) {
   }
 }
 
-// 1. reshape the signal wire onto the new pin (old pin end moves away -> detached)
-const wire = await eda.sch_PrimitiveWire.get(A.wireId);
-wire.setState_Line(A.newLine);
-steps.reshaped = await wire.done();
-steps.afterShape = await settle();
-const w1 = await eda.sch_PrimitiveWire.get(A.wireId);
-steps.wireAfterReshape = { net: w1.getState_Net(), line: w1.getState_Line() };
-if (!w1.getState_Net() || w1.getState_Net() !== A.signalNet) {
-  throw new Error("SIGNAL_WIRE_NET_MISMATCH: " + w1.getState_Net() + " != " + A.signalNet);
+// 1. remove the old signal wire (its net label attribute is removed with it)
+const removed = await eda.sch_SourcePrimitiveWire.remove({ ...P, primitiveId: A.wireId });
+if (!removed || removed.ok === false) {
+  throw new Error("removeSignalWire failed: " + JSON.stringify(removed));
 }
+steps.removeWire = removed;
+steps.afterRemove = await settle();
 
-// 2. move the net label onto the new geometry
-steps.updateNetLabel = await eda.sch_SourcePrimitiveAttribute.updateNetLabel({
-  ...P, primitiveId: A.labelId, net: A.signalNet,
-  x: A.labelAnchor.x, y: A.labelAnchor.y, rotation: A.labelAnchor.rotation
-});
-if (!steps.updateNetLabel || steps.updateNetLabel.ok === false) {
-  throw new Error("updateNetLabel failed: " + JSON.stringify(steps.updateNetLabel));
+// 2. add the orthogonal route from the target pin to the far endpoint
+if (!Array.isArray(A.newLine) || A.newLine.length < 2) {
+  throw new Error("newLine must contain at least two points");
 }
+const added = await eda.sch_SourcePrimitiveWire.add({ ...P, line: A.newLine, net: "" });
+if (!added || added.ok === false) {
+  throw new Error("addSignalWire failed: " + JSON.stringify(added));
+}
+steps.addWire = added;
+steps.afterAdd = await settle();
+
+// 3. attach the net label on the new wire geometry
+const labelRes = await eda.sch_SourcePrimitiveAttribute.addNetLabel({
+  ...P, net: A.signalNet,
+  x: A.labelAnchor.x, y: A.labelAnchor.y, rotation: A.labelAnchor.rotation,
+});
+if (!labelRes || labelRes.ok === false) {
+  throw new Error("addNetLabel failed: " + JSON.stringify(labelRes));
+}
+steps.addLabel = labelRes;
 steps.finalSettle = await settle();
 
-// 3. save schematic and return evidence
+// 4. business assertions: the new wire must carry the requested net.
+const newWid = added.value && added.value.primitiveId;
+const wNew = newWid ? await eda.sch_PrimitiveWire.get(newWid) : null;
+steps.wireAfter = wNew ? { id: newWid, net: wNew.getState_Net(), line: wNew.getState_Line() } : null;
+if (!steps.wireAfter || steps.wireAfter.net !== A.signalNet) {
+  throw new Error("SIGNAL_WIRE_NET_MISMATCH: " + JSON.stringify(steps.wireAfter));
+}
 steps.netlist = await eda.sch_Netlist.getNetlist(ESYS_NetlistType.PROTEL2);
 steps.erc = await eda.sch_Drc.check(true, false, true);
 steps.schSave = await eda.sch_Document.save();

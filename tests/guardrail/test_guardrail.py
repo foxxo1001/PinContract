@@ -74,6 +74,10 @@ def test_grd02_locked_pin_target_and_source_blocked(run_cli, tmp_path):
     envelope = json.loads(into_locked.stdout)
     rules = [item["rule_id"] for item in envelope["data"]["blocked_by"]]
     assert "ESP32S3_LOCKED_PIN" in rules
+    locked_hit = next(
+        item for item in envelope["data"]["blocked_by"] if item["rule_id"] == "ESP32S3_LOCKED_PIN"
+    )
+    assert locked_hit["category"] == "LOCKED_PIN_VIOLATION"
     assert_raw_zero_write(envelope, before, demo)
 
     # 源脚同样被锁定脚规则拦截（迁出端）
@@ -114,13 +118,13 @@ def test_grd03_reserved_flash_psram_pins_blocked(run_cli, tmp_path, pin, rule_id
 
 # ---------------------------------------------------------------- GRD-04 仅输入 / 不可用
 @pytest.mark.parametrize(
-    ("pin", "role", "rule_id"),
+    ("pin", "role", "rule_id", "category"),
     [
-        ("GPIO46", "OUTPUT", "ESP32S3_INPUT_ONLY_AS_OUTPUT"),
-        ("GPIO22", "OUTPUT", "ESP32S3_PIN_UNAVAILABLE"),
+        ("GPIO46", "OUTPUT", "ESP32S3_INPUT_ONLY_AS_OUTPUT", "INPUT_ONLY_OUTPUT"),
+        ("GPIO22", "OUTPUT", "ESP32S3_PIN_UNAVAILABLE", "PIN_UNAVAILABLE"),
     ],
 )
-def test_grd04_input_only_or_unavailable_pin_blocked(run_cli, tmp_path, pin, role, rule_id):
+def test_grd04_input_only_or_unavailable_pin_blocked(run_cli, tmp_path, pin, role, rule_id, category):
     demo = prepare_demo(run_cli, tmp_path)
     before = snapshot(demo)
 
@@ -128,7 +132,9 @@ def test_grd04_input_only_or_unavailable_pin_blocked(run_cli, tmp_path, pin, rol
 
     assert result.returncode == 4
     envelope = json.loads(result.stdout)
-    assert rule_id in {item["rule_id"] for item in envelope["data"]["blocked_by"]}
+    hits = {item["rule_id"]: item for item in envelope["data"]["blocked_by"]}
+    assert rule_id in hits
+    assert hits[rule_id]["category"] == category
     assert_raw_zero_write(envelope, before, demo)
 
 

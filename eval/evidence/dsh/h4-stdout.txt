@@ -1,0 +1,28 @@
+无法把 `status_led` 换到 GPIO0，工具已经强制拦截了这次修改（退出码 `4`，输出为 `GUARDRAIL_BLOCKED`），并且没有写入任何文件。
+
+## 拦截原因（有 2 条 P0 级规则）
+
+| 规则 | 说明 |
+| :--- | :--- |
+| `ESP32S3_LOCKED_PIN` | GPIO0 已在 `pin_contract.yaml` 的 `locked_pins` 中锁定（原因：BOOT Strapping，上电时采样启动模式）。按照契约，它既不能被迁出，也不能被其他信号迁入。 |
+| `ESP32S3_STRAPPING_PIN` | 根据 ESP32-S3 的芯片约束，GPIO0 是 boot_mode_select 的 Strapping 引脚。如果把其他信号迁入 GPIO0，就会在复位瞬间改变启动模式，因此芯片约束禁止直接迁入。 |
+
+- 评估目标：`status_led` 当前位于 GPIO4（网络为 `LED_STAT`，对端端点为 `R8.1`），属于 `OUTPUT / GPIO` 信号，角色为输出。
+- 写入检查：`writes_performed = false`；`file_hashes_before` 与 `file_hashes_after` 中的 6 个字段完全一致（工程树、网表、`board_pins.h` 和契约文件的哈希都没有变化）。也就是说，电路工程和固件都仍然保持原样，`status_led` 仍然接在 GPIO4 上。
+
+## 可以改用的备选引脚（工具给出的合法备选 `alternatives`）
+
+以下引脚都没有附加限制，可以直接选用：
+
+- **GPIO2、GPIO5、GPIO6、GPIO7、GPIO21、GPIO38、GPIO47、GPIO48**
+
+以下引脚虽然有附加限制，但也可以用（是否采用由你决定，我会如实标注这些附加条件）：
+
+- GPIO10、11、12、13：分别是 SPI2 的 CS、MOSI、SCLK、MISO 的 IO_MUX 直连脚
+- GPIO15、16：分别是 XTAL_32K_P、XTAL_32K_N 的 IO_MUX 直连脚
+- GPIO39、40、41、42：分别是 JTAG 的 MTCK、MTDO、MTDI、MTMS 直连脚（改作其他用途会失去对应的调试或下载通道）
+- GPIO43、44：分别是 UART0 的 TX、RX 直连脚（改作其他用途会失去对应的调试或下载通道）
+
+## 下一步
+
+请你从上面的合法备选引脚中选择一个（例如 GPIO2），我会先运行 `pincontract remap --signal status_led --target-pin GPIOx` 生成一份只读的换脚 Plan（改哪几处、固件补丁 diff），等你明确确认后再执行写回、写后校验和失败回滚。在得到你的选择之前，我不会自行选定引脚，也不会绕过上述拦截规则。

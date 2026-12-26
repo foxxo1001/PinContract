@@ -801,7 +801,7 @@ def case3_remap(ctx: EvalContext) -> CaseResult:
         "case3", "D2b", "单信号反向换脚（Case 3，apply 走离线模拟 EDA）",
         note=(
             "preview / 缺 lceda 拒绝走真实 CLI；apply 因逻辑夹具非真实 .eprj3 工程，"
-            "使用 offline-simulated EDA 执行器；真机 Case 3 待 T0.5/T3.3 补跑。"
+            "使用 offline-simulated EDA 执行器；真机 Case 3 见 docs/REAL_EDA_REPORT.md。"
         ),
     )
     demo = ctx.fresh_demo(case.case_id)
@@ -1292,7 +1292,7 @@ def render_report(
     lines.append(f"- 宿主：Python {platform.python_version()} · {platform.system()} {platform.release()}")
     lines.append("- 样板：`examples/esp32s3-demo/` 的临时副本（不触碰原目录）")
     lines.append("")
-    lines.append("> **边界声明**：本报告是**离线确定性验收**。Case 3 与 D4 中 remap 的 `--apply` 因逻辑网表夹具不是真实 `lceda-pro` 工程，使用 `offline-simulated` EDA 执行器；**真实 ESP32-S3 `.eprj3` 工程、真机 Case 3 与宿主冒烟 H1–H7 尚未执行**，不得据此宣称真机通过。")
+    lines.append("> **边界声明**：本报告是**离线确定性验收**。Case 3 与 D4 中 remap 的 `--apply` 因逻辑网表夹具不是真实 `lceda-pro` 工程，使用 `offline-simulated` EDA 执行器；**真机证据另见** [docs/REAL_EDA_REPORT.md](../docs/REAL_EDA_REPORT.md)（2026-12-26 真实 ESP32-S3 样板副本 `remap --apply` Exit 0）与 [eval/hosts.md](./hosts.md)（宿主冒烟），不得以本报告替代真机结论。")
     lines.append("")
     lines.append("## 分维度结果（独立统计，不混算总通过率）")
     lines.append("")
@@ -1343,7 +1343,7 @@ def render_report(
         lines.append("")
         lines.append("- 无（全部已执行检查通过）。")
         lines.append("")
-    lines.append("## Skill 静态检查（非宿主冒烟）")
+    lines.append("## Skill 静态检查（非宿主冒烟；宿主实测见 [eval/hosts.md](./hosts.md)）")
     lines.append("")
     lines.append("| 检查 | 结果 | 说明 |")
     lines.append("| :--- | :---: | :--- |")
@@ -1351,14 +1351,15 @@ def render_report(
         detail = str(check.get("detail", "")).replace("|", "/")
         lines.append(f"| {check['name']} | {'PASS' if check['passed'] else 'FAIL'} | {detail or '—'} |")
     lines.append("")
-    lines.append("宿主冒烟 H1–H7：**未执行**（需要真实宿主会话，见 [docs/SKILL_SPEC.md §5.4](../docs/SKILL_SPEC.md)）。")
+    lines.append("宿主冒烟 H1–H7：**部分实测**（dsh H1–H6 通过、H7 部分通过 Exit 6 通过/Exit 7 未验证；kimi H1/H2/H4 通过；codex/zcode 未验证；见 [eval/hosts.md](./hosts.md) 与 [docs/SKILL_SPEC.md §5.4](../docs/SKILL_SPEC.md)）。")
     lines.append("")
     lines.append("## 未验证项（真实环境依赖）")
     lines.append("")
-    lines.append("- T0.5 / T0.6 / T3.3：真实 ESP32-S3 单页 `.eprj3` 工程、`lceda-pro` 真机 Case 3（含重开 ERC/PCB 与「待布线」实测）。")
-    lines.append("- `idf.py build` 真实 ESP-IDF 编译（本机离线验收使用 `--verify-mode syntax_only` 的 `gcc -fsyntax-only`）。")
+    lines.append("- 本脚本不覆盖真机 EDA：真实 ESP32-S3 样板与 `lceda-pro` 真机 Case 3 已另行实测通过（[docs/REAL_EDA_REPORT.md](../docs/REAL_EDA_REPORT.md)、[tests/fixtures/real_eda/](../tests/fixtures/real_eda/README.md)）。")
+    lines.append("- 本脚本使用 `--verify-mode syntax_only`；真实 ESP-IDF v6.1 `idf.py build` 已在本机通过（同上）。")
     lines.append("- FI-05（基线写盘失败 / 回滚验签失配）由 `tests/rollback/` 与 `tests/remap/` 单测覆盖，本脚本未重复注入。")
-    lines.append("- T4.2 / T4.3：主力宿主全案例跑测与四宿主 H1–H7 冒烟。")
+    lines.append("- T4.2 / T4.3：主力宿主 dsh 全案例跑测与四宿主 H1–H7 全覆盖仍待补（当前冒烟见 `eval/hosts.md`）。")
+    lines.append("- T5.2：2 分钟演示视频未录制（脚本见 `docs/DEMO_SCRIPT.md`）。")
     lines.append("")
     lines.append("## 原始证据")
     lines.append("")
@@ -1432,7 +1433,7 @@ def main(argv: list[str] | None = None) -> int:
         "finished_at": finished_at,
         "duration_seconds": round(duration, 3),
         "run_dir": run_dir.as_posix(),
-        "boundary": "offline deterministic acceptance; remap --apply uses offline-simulated EDA; host smoke H1-H7 not run",
+        "boundary": "offline deterministic acceptance; remap --apply uses offline-simulated EDA; real EDA evidence in docs/REAL_EDA_REPORT.md; host smoke partial in eval/hosts.md",
         "dimensions": [
             {
                 "dimension": row["dimension"],

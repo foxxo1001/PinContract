@@ -174,5 +174,23 @@ def test_merge_profiles_semantics(validator):
     assert [entry["mcu_pin"] for entry in merged["default_locked_pins"]] == ["GPIO2", "GPIO20"]
 
 
+def test_rule_three_category_is_pin_unavailable_and_schema_pins_it(validator):
+    profile = load_profile(CONSTRAINTS, "esp32_s3_generic", validator=validator)
+    categories = {rule["rule_id"]: rule["category"] for rule in profile.rules}
+    assert categories["ESP32S3_PIN_UNAVAILABLE"] == "PIN_UNAVAILABLE"
+    assert categories["ESP32S3_LOCKED_PIN"] == "LOCKED_PIN_VIOLATION"
+
+    _schema, instance = load_schema(CONSTRAINTS)
+    import yaml
+
+    document = yaml.safe_load((CONSTRAINTS / "esp32_s3_generic.yaml").read_text(encoding="utf-8"))
+    assert validate_profile_document(document, instance) == []
+    broken = copy.deepcopy(document)
+    rule = next(item for item in broken["rules"] if item["rule_id"] == "ESP32S3_PIN_UNAVAILABLE")
+    rule["category"] = "LOCKED_PIN_VIOLATION"
+    errors = validate_profile_document(broken, instance)
+    assert errors and any("category" in error for error in errors)
+
+
 def test_schema_is_found_next_to_profiles():
     assert find_schema(CONSTRAINTS).name == "mcu_constraints.schema.json"

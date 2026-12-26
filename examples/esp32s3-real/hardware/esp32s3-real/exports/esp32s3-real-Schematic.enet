@@ -1,0 +1,1225 @@
+{
+    "version": "2.0.0",
+    "projectId": "28dce2582ada34f3a89050848e33c55536f433595caa4f3a4ecb1e0cb13c9e35",
+    "components": {
+        "gge1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "4030438471096a32",
+                "Footprint": "13711cb0efd1d127",
+                "PCB Layer": "Default",
+                "Symbol": "a69215b2cf8a7798",
+                "Designator": "U1",
+                "Channel ID": "$1I1",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "核心芯片:ESP32-S3R8;频率:2.4GHz;天线形式:板载PCB天线;发射功率:20.5dBm;接收灵敏度:-103.5dBm;",
+                "Name": "={Value}",
+                "Operating Temperature": "-40℃~+65℃",
+                "Sensitivity": "-103.5dBm",
+                "Send  Current": "355mA",
+                "Receive  Current": "95mA",
+                "Voltage - Supply": "3V~3.6V",
+                "Output Power": "20.5dBm",
+                "Antenna Type": "板载PCB天线",
+                "Value": "2.4GHz",
+                "Interface Type": "I2C；GPIO；UART；SPI；USB；I2S",
+                "Utilized IC / Part": "ESP32-S3R8",
+                "3D Model Transform": "708.73866,1003.97437,0,0,0,0,0,143.7,0",
+                "3D Model Title": "WIRELM-SMD_ESP32-S3-WROOM-1",
+                "3D Model": "481f5bdfc076422c9bb3c23c3ada9c17",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/ESP32-S3-WROOM-1-N16R8/3198300.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "SMD,25.5x18mm",
+                "Manufacturer Part": "ESP32-S3-WROOM-1-N16R8",
+                "Manufacturer": "ESPRESSIF(乐鑫)",
+                "Supplier Part": "C2913202",
+                "LCSC Part Name": "不带固件 通用型Wi-Fi+低功耗蓝牙MCU模组",
+                "Unique ID": "gge1",
+                "DeviceName": "ESP32-S3-WROOM-1-N16R8",
+                "FootprintName": "WIRELM-SMD_ESP32-S3-WROOM-1"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "GND",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "3V3",
+                    "number": "2",
+                    "net": "3V3",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "EN",
+                    "number": "3",
+                    "net": "EN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "IO4",
+                    "number": "4",
+                    "net": "LED_STAT",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "IO5",
+                    "number": "5",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "IO6",
+                    "number": "6",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "IO7",
+                    "number": "7",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "IO15",
+                    "number": "8",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "IO16",
+                    "number": "9",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                },
+                "10": {
+                    "name": "IO17",
+                    "number": "10",
+                    "net": "UART1_TXD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "10"
+                    }
+                },
+                "11": {
+                    "name": "IO18",
+                    "number": "11",
+                    "net": "UART1_RXD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "11"
+                    }
+                },
+                "12": {
+                    "name": "IO8",
+                    "number": "12",
+                    "net": "I2C0_SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "12"
+                    }
+                },
+                "13": {
+                    "name": "IO19",
+                    "number": "13",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "13"
+                    }
+                },
+                "14": {
+                    "name": "IO20",
+                    "number": "14",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "14"
+                    }
+                },
+                "15": {
+                    "name": "IO3",
+                    "number": "15",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "15"
+                    }
+                },
+                "16": {
+                    "name": "IO46",
+                    "number": "16",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "16"
+                    }
+                },
+                "17": {
+                    "name": "IO9",
+                    "number": "17",
+                    "net": "I2C0_SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "17"
+                    }
+                },
+                "18": {
+                    "name": "IO10",
+                    "number": "18",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "18"
+                    }
+                },
+                "19": {
+                    "name": "IO11",
+                    "number": "19",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "19"
+                    }
+                },
+                "20": {
+                    "name": "IO12",
+                    "number": "20",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "20"
+                    }
+                },
+                "21": {
+                    "name": "IO13",
+                    "number": "21",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "21"
+                    }
+                },
+                "22": {
+                    "name": "IO14",
+                    "number": "22",
+                    "net": "BTN_USER",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "22"
+                    }
+                },
+                "23": {
+                    "name": "IO21",
+                    "number": "23",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "23"
+                    }
+                },
+                "24": {
+                    "name": "IO47",
+                    "number": "24",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "24"
+                    }
+                },
+                "25": {
+                    "name": "IO48",
+                    "number": "25",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "25"
+                    }
+                },
+                "26": {
+                    "name": "IO45",
+                    "number": "26",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "26"
+                    }
+                },
+                "27": {
+                    "name": "IO0",
+                    "number": "27",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "27"
+                    }
+                },
+                "28": {
+                    "name": "IO35",
+                    "number": "28",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "28"
+                    }
+                },
+                "29": {
+                    "name": "IO36",
+                    "number": "29",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "29"
+                    }
+                },
+                "30": {
+                    "name": "IO37",
+                    "number": "30",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "30"
+                    }
+                },
+                "31": {
+                    "name": "IO38",
+                    "number": "31",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "31"
+                    }
+                },
+                "32": {
+                    "name": "IO39",
+                    "number": "32",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "32"
+                    }
+                },
+                "33": {
+                    "name": "IO40",
+                    "number": "33",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "33"
+                    }
+                },
+                "34": {
+                    "name": "IO41",
+                    "number": "34",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "34"
+                    }
+                },
+                "35": {
+                    "name": "IO42",
+                    "number": "35",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "35"
+                    }
+                },
+                "36": {
+                    "name": "RXD0",
+                    "number": "36",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "36"
+                    }
+                },
+                "37": {
+                    "name": "TXD0",
+                    "number": "37",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "37"
+                    }
+                },
+                "38": {
+                    "name": "IO2",
+                    "number": "38",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "38"
+                    }
+                },
+                "39": {
+                    "name": "IO1",
+                    "number": "39",
+                    "net": "VBAT_SENSE",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "39"
+                    }
+                },
+                "40": {
+                    "name": "GND",
+                    "number": "40",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "40"
+                    }
+                },
+                "41": {
+                    "name": "GND",
+                    "number": "41",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "41"
+                    }
+                }
+            }
+        },
+        "gge2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "eb5a483b281d02b9",
+                "Footprint": "3b3b906f62967c5b",
+                "PCB Layer": "Default",
+                "Symbol": "99378eb907e578e1",
+                "Designator": "R8",
+                "Channel ID": "$1I2",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:薄膜电阻;阻值:1kΩ;精度:±0.25%;功率:100mW;工作电压:75V;温度系数:±25ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±25ppm/℃",
+                "Voltage-Supply(Max)": "75V",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±0.25%",
+                "Value": "1kΩ",
+                "Type": "薄膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0603CRD071KL/742417.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "RT0603CRD071KL",
+                "Manufacturer": "YAGEO(国巨)",
+                "Supplier Part": "C705897",
+                "LCSC Part Name": "薄膜电阻 1kΩ ±0.25% 100mW",
+                "Unique ID": "gge2",
+                "DeviceName": "RT0603CRD071KL",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "LED_STAT",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge3": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "7585234916d37099",
+                "Footprint": "e1d91925a8c1feb9",
+                "PCB Layer": "Default",
+                "Symbol": "db5a3047f29ddbd4",
+                "Designator": "D1",
+                "Channel ID": "$1I3",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "",
+                "Name": "={Manufacturer Part}",
+                "3D Model Transform": "63.7794,31.496,0,0,0,0,0,0,0",
+                "3D Model Title": "LED0603-R-RD_BLUE",
+                "3D Model": "084ad08e1cd342ca871cc791b88f1a3a",
+                "Supplier": "LCSC",
+                "Datasheet": "",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "LED0603",
+                "Manufacturer Part": "XD-CA0603CBG0101",
+                "Manufacturer": "",
+                "Supplier Part": "C9900002571",
+                "LCSC Part Name": "XD-CA0603CBG0101",
+                "Unique ID": "gge3",
+                "DeviceName": "XD-CA0603CBG0101",
+                "FootprintName": "LED0603-R-RD_BLUE"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "A",
+                    "number": "1",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "K",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge4": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f6e0aca8f16b80a9",
+                "Footprint": "3b3b906f62967c5b",
+                "PCB Layer": "Default",
+                "Symbol": "3d21b2e862fad84f",
+                "Designator": "R5",
+                "Channel ID": "$1I5",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:薄膜电阻;阻值:10kΩ;精度:±0.05%;功率:100mW;温度系数:±5ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±5ppm/℃",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±0.05%",
+                "Value": "10kΩ",
+                "Type": "薄膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0603WRA0710KL/6813662.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "RT0603WRA0710KL",
+                "Manufacturer": "YAGEO(国巨)",
+                "Supplier Part": "C5879572",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.05% 100mW",
+                "Unique ID": "gge4",
+                "DeviceName": "RT0603WRA0710KL",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "I2C0_SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "3V3",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge5": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f6e0aca8f16b80a9",
+                "Footprint": "3b3b906f62967c5b",
+                "PCB Layer": "Default",
+                "Symbol": "3d21b2e862fad84f",
+                "Designator": "R6",
+                "Channel ID": "$1I6",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:薄膜电阻;阻值:10kΩ;精度:±0.05%;功率:100mW;温度系数:±5ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±5ppm/℃",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±0.05%",
+                "Value": "10kΩ",
+                "Type": "薄膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0603WRA0710KL/6813662.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "RT0603WRA0710KL",
+                "Manufacturer": "YAGEO(国巨)",
+                "Supplier Part": "C5879572",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.05% 100mW",
+                "Unique ID": "gge5",
+                "DeviceName": "RT0603WRA0710KL",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "I2C0_SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "3V3",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge6": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f6e0aca8f16b80a9",
+                "Footprint": "3b3b906f62967c5b",
+                "PCB Layer": "Default",
+                "Symbol": "3d21b2e862fad84f",
+                "Designator": "R3",
+                "Channel ID": "$1I7",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:薄膜电阻;阻值:10kΩ;精度:±0.05%;功率:100mW;温度系数:±5ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±5ppm/℃",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±0.05%",
+                "Value": "10kΩ",
+                "Type": "薄膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0603WRA0710KL/6813662.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "RT0603WRA0710KL",
+                "Manufacturer": "YAGEO(国巨)",
+                "Supplier Part": "C5879572",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.05% 100mW",
+                "Unique ID": "gge6",
+                "DeviceName": "RT0603WRA0710KL",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "3V3",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "EN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge7": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f6e0aca8f16b80a9",
+                "Footprint": "3b3b906f62967c5b",
+                "PCB Layer": "Default",
+                "Symbol": "3d21b2e862fad84f",
+                "Designator": "R1",
+                "Channel ID": "$1I8",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:薄膜电阻;阻值:10kΩ;精度:±0.05%;功率:100mW;温度系数:±5ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±5ppm/℃",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±0.05%",
+                "Value": "10kΩ",
+                "Type": "薄膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0603WRA0710KL/6813662.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "RT0603WRA0710KL",
+                "Manufacturer": "YAGEO(国巨)",
+                "Supplier Part": "C5879572",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.05% 100mW",
+                "Unique ID": "gge7",
+                "DeviceName": "RT0603WRA0710KL",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "VBAT",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "VBAT_SENSE",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge8": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f6e0aca8f16b80a9",
+                "Footprint": "3b3b906f62967c5b",
+                "PCB Layer": "Default",
+                "Symbol": "3d21b2e862fad84f",
+                "Designator": "R2",
+                "Channel ID": "$1I9",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:薄膜电阻;阻值:10kΩ;精度:±0.05%;功率:100mW;温度系数:±5ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±5ppm/℃",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±0.05%",
+                "Value": "10kΩ",
+                "Type": "薄膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0603WRA0710KL/6813662.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "RT0603WRA0710KL",
+                "Manufacturer": "YAGEO(国巨)",
+                "Supplier Part": "C5879572",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.05% 100mW",
+                "Unique ID": "gge8",
+                "DeviceName": "RT0603WRA0710KL",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "VBAT_SENSE",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge9": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "5f617d5bc1e52c3e",
+                "Footprint": "8c6be42a9298c1d0",
+                "PCB Layer": "Default",
+                "Symbol": "58e01da1a1c48c83",
+                "Designator": "SW1",
+                "Channel ID": "$1I10",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "",
+                "Name": "={Manufacturer Part}",
+                "Supplier": "LCSC",
+                "Datasheet": "",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "SW-SMD_2P-L3.0-W2.5-LS4.0",
+                "Manufacturer Part": "TSS-031526-160",
+                "Manufacturer": "",
+                "Supplier Part": "C9900043666",
+                "LCSC Part Name": "TSS-031526-160",
+                "Unique ID": "gge9",
+                "DeviceName": "TSS-031526-160",
+                "FootprintName": "SW-SMD_2P-L3.0-W2.5-LS4.0"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "BTN_USER",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge10": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "14ed2e7455741bd6",
+                "Footprint": "33308ba488a84067",
+                "PCB Layer": "Default",
+                "Symbol": "26f00b4f7af1fdd3",
+                "Designator": "J2",
+                "Channel ID": "$1I11",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "插针结构:1x3P;间距:2.54mm;行距:-;圆针/方针:方针;安装方式:直插;排数:单排;总PIN位数:3P;额定电流:3A;额定电压:250V;配合针长度:6.1mm;塑高:2.5mm;端接针长度:3mm;触头材质:黄铜;触头镀层:金;工作温度:-40℃~+105℃;颜色:黑色;",
+                "Name": "={Manufacturer Part}",
+                "Supplementary Features": "-",
+                "Color": "黑色",
+                "Operating Temperature": "-40℃~+105℃",
+                "Contact Plating": "金",
+                "Contact Material": "黄铜",
+                "Length of End Connection Pin": "3mm",
+                "Insulation Height": "2.5mm",
+                "Length of Mating Pin": "6.1mm",
+                "Voltage Rating (Max)": "250V",
+                "Current Rating": "3A",
+                "Number of Pins": "3P",
+                "Number of Rows": "单排",
+                "Mounting Type": "直插",
+                "Circluar Pins/Square Pins": "方针",
+                "Row Spacing": "-",
+                "Pitch": "2.54mm",
+                "Pin Structure": "1x3P",
+                "3D Model Transform": "300.3931,100,0,0,0,0,0,0,-118.11",
+                "3D Model Title": "HDR-TH_3P-P2.54-V-M_PZ254V-11-03P",
+                "3D Model": "bd28a638fbd247be9398fd5d39c366ec",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/PZ254V-11-03P/3293280.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "插件,P=2.54mm",
+                "Manufacturer Part": "PZ254V-11-03P",
+                "Manufacturer": "XFCN(兴飞)",
+                "Supplier Part": "C2937625",
+                "LCSC Part Name": "1x3P 间距:2.54mm 方针 直插",
+                "Unique ID": "gge10",
+                "DeviceName": "PZ254V-11-03P",
+                "FootprintName": "HDR-TH_3P-P2.54-V-M_PZ254V-11-03P"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "UART1_TXD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "UART1_RXD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                }
+            }
+        },
+        "gge11": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "3e1611b7b57f4556",
+                "Footprint": "dc33b5f3fce48912",
+                "PCB Layer": "Default",
+                "Symbol": "7be3985d41a18d43",
+                "Designator": "J3",
+                "Channel ID": "$1I12",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "插针结构:1x4P;间距:2.54mm;行距:-;圆针/方针:方针;安装方式:直插;排数:单排;总PIN位数:4P;额定电流:3A;额定电压:250V;配合针长度:6.1mm;塑高:2.5mm;端接针长度:3mm;触头材质:黄铜;触头镀层:金;工作温度:-40℃~+105℃;颜色:黑色;",
+                "Name": "={Manufacturer Part}",
+                "Color": "黑色",
+                "Operating Temperature": "-40℃~+105℃",
+                "Contact Plating": "金",
+                "Contact Material": "黄铜",
+                "Length of End Connection Pin": "3mm",
+                "Insulation Height": "2.5mm",
+                "Length of Mating Pin": "6.1mm",
+                "Voltage Rating (Max)": "250V",
+                "Current Rating": "3A",
+                "Number of Pins": "4P",
+                "Number of Rows": "单排",
+                "Mounting Type": "直插",
+                "Circluar Pins/Square Pins": "方针",
+                "Row Spacing": "-",
+                "Pitch": "2.54mm",
+                "Pin Structure": "1x4P",
+                "3D Model Transform": "400.3929,98.425,0,0,0,0,0,0,-118.11",
+                "3D Model Title": "HDR-TH_4P-P2.54-V-M_1",
+                "3D Model": "7a7e28266ec540cb8ed26b1c16b0864d",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/PZ254V-11-04P/2801085.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "插件,P=2.54mm",
+                "Manufacturer Part": "PZ254V-11-04P",
+                "Manufacturer": "XFCN(兴飞)",
+                "Supplier Part": "C2691448",
+                "LCSC Part Name": "1x4P 间距:2.54mm 方针 直插",
+                "Unique ID": "gge11",
+                "DeviceName": "PZ254V-11-04P",
+                "FootprintName": "HDR-TH_4P-P2.54-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "3V3",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "I2C0_SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "I2C0_SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        }
+    },
+    "designRule": {
+        "trackPhysics": {
+            "copperThickness1oz": {
+                "name": "copperThickness1oz",
+                "isDefault": true,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.127,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            },
+            "copperThickness2oz": {
+                "name": "copperThickness2oz",
+                "isDefault": false,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.203,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            }
+        },
+        "netRule": {
+            "LED_STAT": {
+                "net": "LED_STAT",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LED_A": {
+                "net": "LED_A",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "GND": {
+                "net": "GND",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "3V3": {
+                "net": "3V3",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2C0_SDA": {
+                "net": "I2C0_SDA",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2C0_SCL": {
+                "net": "I2C0_SCL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "UART1_TXD": {
+                "net": "UART1_TXD",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "UART1_RXD": {
+                "net": "UART1_RXD",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "BTN_USER": {
+                "net": "BTN_USER",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "VBAT": {
+                "net": "VBAT",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "VBAT_SENSE": {
+                "net": "VBAT_SENSE",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "EN": {
+                "net": "EN",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            }
+        }
+    },
+    "differentialPair": {},
+    "netClass": {},
+    "equalLengthNetGroup": {},
+    "differentialPairGroups": {}
+}

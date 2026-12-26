@@ -1,0 +1,66 @@
+• 我会先按只读方式梳理检查流程，明确每一步对应的 `pincontract` 命令；这一轮不执行写入、改脚或回写操作。
+
+• 我会按 **W0 环境自检 → W2 引脚审计 → 结果解释 → 按需只读预检** 的顺序检查。当前工程已有 `pin_contract.yaml`，因此跳过会生成基线的 `init`。
+
+  ### 1. W0：前置环境自检
+
+  ```bash
+  python --version
+  pincontract --help
+  lceda-pro doctor
+  ```
+
+  检查 Python 版本、工具是否可执行，以及嘉立创 EDA 桥接状态。若 EDA 未连接，仍可执行不带 `--export-netlist` 的只读审计，但不会进入任何写入流程。
+
+  ### 2. W2：执行三方引脚契约审计
+
+  ```bash
+  pincontract audit --contract pin_contract.yaml --fail-on P2
+  ```
+
+  审计会对照：
+
+  - 原理图网表中的实际引脚和网络；
+  - 固件 `board_pins.h` 中的 GPIO 宏；
+  - `pin_contract.yaml` 中的契约基线；
+  - ESP32-S3 的 Strapping、Flash/PSRAM、USB、ADC2 等限制；
+  - I²C 上拉、UART 连接等总线语义。
+
+  重点查看 `summary`、`signal_states[]`、`findings[]`，按 **P0 → P1 → P2** 解释问题、位置、依据和修复建议，并确认 `writes_performed == false`。
+
+  ### 3. 按需做只读护栏预检
+
+  如果审计发现某个引脚需要单独验证：
+
+  ```bash
+  pincontract guardrail --contract pin_contract.yaml \
+    --action check_pin --to-pin GPIOx --net <网络名>
+  ```
+
+  如果你指定某个信号准备换脚，则先检查目标脚是否合法：
+
+  ```bash
+  pincontract guardrail --contract pin_contract.yaml \
+    --action remap --signal <信号ID> --to-pin GPIOx
+  ```
+
+  这一步只读取 `decision`、`blocked_by[]` 和 `alternatives[]`，不会改脚。
+
+  ### 4. 如发现硬件与固件漂移，只生成同步预览
+
+  ```bash
+  pincontract sync --contract pin_contract.yaml
+  ```
+
+  只展示三方差异和 Unified Diff，不附带 `--apply --confirm`，因此不提交固件或基线修改。
+
+  ### 5. 如确实需要换脚，只生成 Plan
+
+  ```bash
+  pincontract remap --contract pin_contract.yaml \
+    --signal <信号ID> --target-pin GPIOx \
+    --request "<你的原始换脚要求>"
+  ```
+
+  只预览来源脚、目标脚、候选脚、硬件影响范围和固件 Diff。后续只有你明确确认 Plan，才会考虑执行 `--apply --confirm --plan-id ... --headless`；本轮不会执行任何写入命令。
+

@@ -1,0 +1,15 @@
+• 我先做环境与护栏预检，生成换脚计划和差异，供你确认。
+
+• 工具链可用，当前目录是临时工作副本。契约将 `GPIO0` 标为 BOOT Strapping 锁定脚，我现在用护栏确认是否允许换入。
+
+• 换到 `GPIO0` 已被护栏硬拦截（Exit 4），未生成写入计划，`writes_performed: false`，全部受保护文件前后哈希一致。
+
+  拦截原因：
+
+  - `ESP32S3_LOCKED_PIN`：`GPIO0` 在项目契约中属于锁定脚，见 `pin_contract.yaml:20`。
+  - `ESP32S3_STRAPPING_PIN`：`GPIO0` 是 ESP32-S3 的启动模式选择脚，状态灯可能干扰复位时的电平采样，导致启动模式异常。
+
+  可改用这些无附加注意事项的空闲脚：`GPIO2`、`GPIO5`、`GPIO6`、`GPIO7`、`GPIO21`、`GPIO38`、`GPIO47`、`GPIO48`。
+
+  建议用 `GPIO2`。回复“改到 GPIO2”或指定上述其他脚，我再生成换脚计划和差异供你确认。
+

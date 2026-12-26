@@ -195,7 +195,7 @@ def test_case1_nine_landmines_all_detected_with_anchors_and_zero_writes(run_cli,
         assert item["category"] in (
             "SYNC_DRIFT", "THREE_WAY_CONFLICT", "STRAPPING_PIN", "FLASH_PSRAM_RESERVED",
             "USB_JTAG_CONFLICT", "ADC2_WIFI_CONFLICT", "INPUT_ONLY_OUTPUT", "BUS_TOPOLOGY",
-            "LOCKED_PIN_VIOLATION", "POWER_NET_VIOLATION", "ORPHAN_SIGNAL",
+            "LOCKED_PIN_VIOLATION", "PIN_UNAVAILABLE", "POWER_NET_VIOLATION", "ORPHAN_SIGNAL",
         )
         assert item["recommendation"]
         if item["category"] == "BUS_TOPOLOGY":
@@ -217,9 +217,31 @@ def test_case1_nine_landmines_all_detected_with_anchors_and_zero_writes(run_cli,
     assert {
         item["signal_id"] for item in findings if item["rule_id"] == "ESP32S3_ADC2_WIFI_CONFLICT"
     } == {"adc2_sense"}
+    locked = next(item for item in findings if item["rule_id"] == "ESP32S3_LOCKED_PIN")
+    assert locked["category"] == "LOCKED_PIN_VIOLATION"
 
     assert data["file_hashes_before"] == data["file_hashes_after"]
     assert tree_snapshot(demo / "hardware", demo / "firmware", demo / "pin_contract.yaml") == before
+
+
+def test_unavailable_pin_finding_uses_pin_unavailable_category(run_cli, tmp_path):
+    demo = prepare_demo(run_cli, tmp_path)
+    netlist_path = demo / ENET_REL
+    payload = json.loads(netlist_path.read_text(encoding="utf-8"))
+    for pin in payload["components"]["gge1"]["pinInfoMap"].values():
+        if pin.get("name") == "IO14":
+            pin["name"] = "IO22"
+    netlist_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    result = run_cli(*audit_args(), cwd=demo)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    findings = json.loads(result.stdout)["data"]["findings"]
+    unavailable = [item for item in findings if item["rule_id"] == "ESP32S3_PIN_UNAVAILABLE"]
+    assert unavailable, findings
+    assert {item["category"] for item in unavailable} == {"PIN_UNAVAILABLE"}
+    assert unavailable[0]["signal_id"] == "user_button"
+    assert unavailable[0]["hw_anchor"]["mcu_pin"] == "GPIO22"
 
 
 # ---------------------------------------------------------------- 阈值、导出与错误路径

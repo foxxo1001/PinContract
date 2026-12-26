@@ -91,7 +91,7 @@
 | 项 | 规格 | 依据 |
 | :--- | :--- | :--- |
 | 规范位置（仓库内） | **`.agents/skills/pincontract/SKILL.md`**（仓库根 = Git 工作树根） | 四宿主**都**从项目级 `.agents/skills/` 发现 skill（§5.2 表，全部有来源）；放这里可让本仓库在四宿主中零配置被触发（自食其力） |
-| 安装位置（用户工程） | 目标工程 `<project>/.agents/skills/pincontract/`（四宿主通用的**项目级**根，按工程固定版本）；用户级**候选 / 默认回退根** `~/.agents/skills/pincontract/`（Codex ✓、zcode ✓ 直接扫描，Kimi ✓ 按通用组规则取第一个存在的目录；dsh 的 `<agentsHome>` 默认值 🔶 待 T4.3 确认，不一致时由安装脚本 `--brand-dirs` 补装 `<dshHome>/skills/`） | 项目级结论见 §5.2；用户级见 §5.1 第 3 条；安装由 `scripts/install_skill.py` 完成（`TODO` T1.5） |
+| 安装位置（用户工程） | 目标工程 `<project>/.agents/skills/pincontract/`（四宿主通用的**项目级**根，按工程固定版本）；用户级**候选 / 默认回退根** `~/.agents/skills/pincontract/`（Codex ✓、zcode ✓ 直接扫描，Kimi ✓ 按通用组规则取第一个存在的目录；dsh 的 `<agentsHome>` 默认值 🔶 待 T4.3 确认，不一致时由安装脚本 `--brand-dirs` 补装 `<dshHome>/skills/`） | 项目级结论见 §5.2；用户级见 §5.1 第 3 条；安装由 `scripts/install_skill.py` 完成（已落位，`tests/skill` 覆盖） |
 | 目录名 = skill 名 | `pincontract`（kebab-case：`^[a-z0-9]+(?:-[a-z0-9]+)*$`） | dsh 身份规则；Kimi 与 Codex 的 `name` 省略时默认取目录名；Codex `name` ≤ 64 字符 |
 | 编码/换行 | UTF-8、LF | 跨平台 |
 | 体量 | 正文 **≤ 350 行**（硬上限 500 行）；字段级细节放 `references/`，SKILL.md 内用**相对路径**引用 | Kimi 最佳实践（≤ 500 行、相对路径）；dsh/zcode 目录只注入 name+description，正文按需加载 |
@@ -112,7 +112,7 @@ description: PinContract 引脚契约工具（嘉立创EDA .eprj3 + ESP-IDF）�
 | :--- | :---: | :--- | :--- |
 | `name` | 是（显式写出） | `pincontract`，与目录名一致；1–64 字符，小写字母/数字/连字符 | 四宿主一致 |
 | `description` | 是 | **≤ 500 字符**（dsh 目录注入上限 `catalogDescriptionMaxLength` 默认 500；Kimi 上限 1024；Codex 必填） | 触发词**前置**：宿主只凭 description 决定是否加载正文；中英混排覆盖四宿主的触发习惯 |
-| `license` | 否 | SPDX 标识 | 🔵 仓库 LICENSE 待定，定稿前**不写** |
+| `license` | 否 | SPDX 标识 | 可选；仓库已定 **MIT**（根 `LICENSE`，2026-12-26 拍板），但 frontmatter 仍**不写**（`AGENTS.md` §5 固定仅 `name` + `description`，且 `tests/skill` 校验 frontmatter 只有这两行） |
 
 > 上面的 `description` 为 **391 字符**（Python `len()` 实测，按码点计，≤ 500）。改 description 必须重新计数并保持 ≤ 500。
 
@@ -233,7 +233,7 @@ description: <§2.2 的 description，≤ 500 字符>
 
 | 项 | 规格 |
 | :--- | :--- |
-| 入口 | `pincontract <subcommand> [options]`（pip/pipx 安装后的控制台入口）；未安装时回退 `python -m pincontract <subcommand>`（🔵 打包形态待 T1.6 定稿） |
+| 入口 | `pincontract <subcommand> [options]`（pip/pipx 安装后的控制台入口）；未安装时回退 `python -m pincontract <subcommand>`（已由 T1.6 定稿并落位，`pyproject.toml` 控制台入口 + `tests/cli` 覆盖） |
 | 子命令 | `init` \| `audit` \| `guardrail` \| `sync` \| `remap`（未知子命令 → `command: "unknown"`，`Exit 10 UNKNOWN_SUBCOMMAND`） |
 | 输出流 | 除**显式** `--format markdown`（`stdout` 为 Markdown 报告）外，`stdout` **有且仅有 1 个** UTF-8 JSON 对象（默认 `--format json`）；人类日志/进度/警告一律走 `stderr`（`--verbose` / `--quiet`） |
 | 默认/JSON 调用下唯一非 JSON 例外 | `pincontract --help`：打印用法到 stdout，退出码 `0`，不触碰任何制品（v1.2 新增，供 W0 自检；显式 `--format markdown` 是另一种输出模式，不在此列） |
@@ -315,7 +315,7 @@ description: <§2.2 的 description，≤ 500 字符>
 
 | 对象 | 字段 |
 | :--- | :--- |
-| `Finding` | `finding_id`、`severity`(`P0\|P1\|P2`)、`category`(`SYNC_DRIFT\|THREE_WAY_CONFLICT\|STRAPPING_PIN\|FLASH_PSRAM_RESERVED\|USB_JTAG_CONFLICT\|ADC2_WIFI_CONFLICT\|INPUT_ONLY_OUTPUT\|BUS_TOPOLOGY\|LOCKED_PIN_VIOLATION\|POWER_NET_VIOLATION\|ORPHAN_SIGNAL`；规则 `ESP32S3_PIN_UNAVAILABLE` 当前也落 `LOCKED_PIN_VIOLATION`，以 `rule_id` 区分)、`signal_id`、`rule_id`、`message`、`hw_anchor{file,mcu_pin,net,endpoints[]}`、`fw_anchor{file,macro,line,value}`、`datasheet_ref`(可选)、`recommendation` |
+| `Finding` | `finding_id`、`severity`(`P0\|P1\|P2`)、`category`(`SYNC_DRIFT\|THREE_WAY_CONFLICT\|STRAPPING_PIN\|FLASH_PSRAM_RESERVED\|USB_JTAG_CONFLICT\|ADC2_WIFI_CONFLICT\|INPUT_ONLY_OUTPUT\|BUS_TOPOLOGY\|LOCKED_PIN_VIOLATION\|PIN_UNAVAILABLE\|POWER_NET_VIOLATION\|ORPHAN_SIGNAL`；规则 `ESP32S3_PIN_UNAVAILABLE` 落独立类别 `PIN_UNAVAILABLE`，以 `rule_id` 区分)、`signal_id`、`rule_id`、`message`、`hw_anchor{file,mcu_pin,net,endpoints[]}`、`fw_anchor{file,macro,line,value}`、`datasheet_ref`(可选)、`recommendation` |
 | `SignalState` | `signal_id`、`state`(`ALIGNED\|HW_ONLY_CHANGED\|FW_ONLY_CHANGED\|BOTH_CONVERGED\|CONFLICT_DIVERGED\|ORPHAN_HW\|ORPHAN_FW`)、`base_pin`、`hw_pin`、`fw_pin`、`hw_net`、`fw_macro` |
 | `ConflictRecord` | `signal_id`、`base{mcu_pin,fw_value}`、`hw{mcu_pin,net,endpoints[]}`、`fw{file,macro,line,value}`、`allowed_resolutions[]`（恒为 `["use_hw","use_fw_remap","set_pin:GPIOx","abort"]`） |
 | `ClarificationQuestion` | `question_id`、`prompt`、`options[]` |
@@ -504,9 +504,10 @@ description: <§2.2 的 description，≤ 500 字符>
 - **宿主必须检查**：预览后展示 `plan` 全部字段（含 `request_text` 回显确认"我理解的是不是这句"）；执行成功需 `netlist_verification` 四项全 `true`、`erc_check.passed`、`pcb_check.passed`、`fw_verification.passed`、`snapshot.status == "COMMITTED"`、`baseline_updated == true`。
 - **示例**：`pincontract remap --contract <contract> --signal status_led --target-pin auto --request "把 STATUS_LED 从 GPIO45 换到安全空闲脚"` → `pincontract remap --contract <contract> --apply --confirm --plan-id <16hex> --headless`
 
-### 4.6 T-EDA `scripts/phase0_repin_spike.py`（Phase 0 已验证 EDA 驱动器）
+### 4.6 T-EDA `scripts/phase0_repin_spike.py`（Phase 0 回归驱动器）与生产化 `src/tools/lceda/`
 
-- **定位**：Phase 0 Spike 驱动器，是 `remap` 执行模式 EDA 链路的**已验证事实来源**（JS 原子脚本 `scripts/phase0_spikes/{discover,read_state,export_netlist,repin,pcb_sync}.js` + Python 驱动）。✅ 在 555 只读参考样本的**副本**上实测通过（[PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md)，夹具 [tests/fixtures/phase0/](../tests/fixtures/phase0/)）。**它不是 §3.2 包络的生产工具**：输出为人类日志 + `SUMMARY.json`，宿主只在 W7 回归演示场景调用，且只针对其内部固化的 555 样本与 `PLAN`（换样本需改代码，报告 §13）。
+- **定位（回归驱动器，555 样本）**：`scripts/phase0_repin_spike.py` 是 Phase 0 Spike 驱动器与**回归证据来源**（JS 原子脚本 `scripts/phase0_spikes/{discover,read_state,export_netlist,repin,pcb_sync}.js` + Python 驱动）。✅ 在 555 只读参考样本的**副本**上实测通过（[PHASE0_SPIKE_REPORT.md](./PHASE0_SPIKE_REPORT.md)，夹具 [tests/fixtures/phase0/](../tests/fixtures/phase0/)）。**它不是 §3.2 包络的生产工具**：输出为人类日志 + `SUMMARY.json`，宿主只在 W7 回归演示场景调用，且只针对其内部固化的 555 样本与 `PLAN`（换样本需改代码，报告 §13）。
+- **生产化实现（已落位）**：`src/tools/lceda/`（`bridge.py` + `js/{discover,read_state,export_netlist,pcb_sync,repin_simple}.js`）承接 `remap --apply` 的 `lceda-pro` headless 换脚与重开校验，`remap` 支持 `--plan-file` 显式指定计划 JSON，换样本不再改代码；离线闭环（Fake EDA 执行器）已由 `tests/remap` 覆盖。真实 ESP32-S3 样板上的 `lceda-pro` 真机复跑已于 2026-12-26 完成（[REAL_EDA_REPORT.md](./REAL_EDA_REPORT.md)）。
 - **参数**（实测自脚本 `argparse`）：
 
 | 参数 | 类型 | 默认值 | 说明 |
@@ -522,7 +523,7 @@ description: <§2.2 的 description，≤ 500 字符>
 - **输出**（`tmp/runs/<UTC时间戳>-repin-<mode>[-inject]/`，路径已 gitignore）：`SUMMARY.json`（顶层 `plan, runDir, mode, injectFailure, stages`；`stages` 含 `sessions, doctor, originalUntouched, workingCopy, stash, baseline, discover, planCheck, hashesBefore, repin, pcbSync, pcbPadDiff, hashesAfter, fileChanges, reopened, judgment, rollback, rollbackVerify, finalCopyHashes, finalCopyDiff, originalUntouchedFinal, criteria`）、`SUMMARY.md`、`calls.jsonl`（逐条 CLI argv/返回码/原始 stdout/耗时）、`callNN-*.json`、`stash/`。路径脱敏为 `<repo>`/`<sample>`/`<lceda-pro>`/`<home>`。
 - **12 条判据（键名固定）**：`oldPinDetached`、`newPinJoined`、`otherEndpointsUnchanged`、`unrelatedPadsUnchanged`、`unrelatedLinesUnchanged`、`expectedRatlineMarked`、`importChangesTrue`、`pcbSaveTrue`、`expectedProjectFilesChanged`、`padIndexComplete`、`rollbackClean`、`originalPristine`。
 - **写作用域**：仅 `tmp/`（及显式 `--fixture-out`）；原件样本开工/收工 15/15 哈希一致；写后哈希**不可跨轮次断言**（编辑器打时间戳），可断言的是"改前"与"回滚后"等于 `tests/fixtures/phase0/555-baseline.sha256`。
-- **生产化 TODO**：把驱动器的会话管理、四步写序列、重开校验与回滚顺序并入 `remap --apply` 的 `eda_execution`；`PLAN` 抽成 `--plan-file`（或直接消费 `remap` 的 `plan`）；换样本不再改代码。
+- **生产化状态（2026-12-26 更新，原「生产化 TODO」已完成）**：原 TODO「把驱动器的会话管理、四步写序列、重开校验与回滚顺序并入 `remap --apply` 的 `eda_execution`；`PLAN` 抽成 `--plan-file`」已落位——`src/tools/lceda/` 桥接 + 通用 `repin_simple.js` + `remap --plan-file` 已实现并通过离线 Fake 闭环（`tests/remap`）；`scripts/phase0_repin_spike.py` 保留为 555 样本回归驱动器。**真实 ESP32-S3 样板上的 T0.5/T0.6 真机复跑已于 2026-12-26 完成**：生产桥接在 `examples/esp32s3-real/` 副本上跑通换脚（`netlist_verification` 四项 true、重开 ERC/PCB passed、飞线标「待布线（Expected Unrouted）」）+ 固件补丁 + 编译验证；详见 [REAL_EDA_REPORT.md](./REAL_EDA_REPORT.md) 与 [tests/fixtures/real_eda/](../tests/fixtures/real_eda/README.md)。
 
 ### 4.7 前任"编排层 Tool Calling"→ 脚本调用方式映射（INTERFACES §7 v1.2）
 
@@ -541,7 +542,7 @@ description: <§2.2 的 description，≤ 500 字符>
 
 ## 5. 四宿主适配（Codex / Kimi Code / zcode / dsh）
 
-> **标记约定（本节专用）**：✓ = 已对照宿主**源码或官方文档**核实（来源见末行，读取日期 2026-12-10）；🔶 = 来源未明或细节待核。四宿主**均未在本机实测**——本节不使用 ✅（✅ 在全文其他地方只表示"本机已实测并附证据"）；✓ 与 🔶 都必须由 T4.3 首次冒烟核对后才可改记为实测结果（`eval/hosts.md`）。
+> **标记约定（本节专用）**：✓ = 已对照宿主**源码或官方文档**核实（来源见末行，读取日期 2026-12-10）；🔶 = 来源未明或细节待核。2026-12-26 已补部分本机冒烟实测：dsh（H1–H6 通过、H7 部分通过）与 Kimi Code（H1/H2/H4 通过）在本节对应单元格以 ✅ 标注并见 [eval/hosts.md](../eval/hosts.md)；Codex/zcode 仍未实测，其单元格保留 ✓/🔶。
 
 ### 5.1 可移植内核（SKILL.md 只依赖第 1、2、4、5 条；第 3 条用户级根是候选而非内核保证）
 
@@ -555,12 +556,12 @@ description: <§2.2 的 description，≤ 500 字符>
 
 | 项 | **Codex**（OpenAI） | **Kimi Code**（Kimi Code CLI） | **zcode**（Z.ai） | **dsh**（DeepSeek Harness） |
 | :--- | :--- | :--- | :--- | :--- |
-| 项目级发现 | 🔶 项目配置目录 `.codex/skills/`（随 Project 配置层）；✓ `.agents/skills/`：从 cwd 逐级向上至项目根 | ✓ 项目根（最近的含 `.git` 祖先）下：品牌组 `.kimi/skills/`、`.claude/skills/`、`.codex/skills/`（默认 `merge_all_available_skills = true`：存在的全部合并，同名按 kimi > claude > codex）；通用组 `.agents/skills/`；两组独立合并 | ✓ 用户与项目 `.zcode/skills` 和 `.agents/skills`；Git 工作区向工作树根查找；同级 `.zcode` 优先于 `.agents` | ✓ `<projectRoot>/.dsh/skills`(rank 100) > `<projectRoot>/.agents/skills`(200) > `customSkillDirs`(300)；项目根 = 最近的含 `.git` 祖先 |
+| 项目级发现 | 🔶 项目配置目录 `.codex/skills/`（随 Project 配置层）；✓ `.agents/skills/`：从 cwd 逐级向上至项目根（本机未跑冒烟） | ✓ 项目根（最近的含 `.git` 祖先）下：品牌组 `.kimi/skills/`、`.claude/skills/`、`.codex/skills/`（默认 `merge_all_available_skills = true`：存在的全部合并，同名按 kimi > claude > codex）；通用组 `.agents/skills/`；两组独立合并（2026-12-26 H1/H2 实测发现并触发） | ✓ 用户与项目 `.zcode/skills` 和 `.agents/skills`；Git 工作区向工作树根查找；同级 `.zcode` 优先于 `.agents`（本机未安装，未实测） | ✓ `<projectRoot>/.dsh/skills`(rank 100) > `<projectRoot>/.agents/skills`(200) > `customSkillDirs`(300)；项目根 = 最近的含 `.git` 祖先（2026-12-26 H1/H2 实测：项目级 `.agents/skills/` 被发现并触发） |
 | 用户级发现 | ✓ `$CODEX_HOME/skills/`（默认 `~/.codex/skills`，源码标注 deprecated 但保留）+ `~/.agents/skills/` | ✓ 品牌组 `~/.kimi/skills/`、`~/.claude/skills/`、`~/.codex/skills/`（默认全部合并，同名按 kimi > claude > codex）；通用组按 `~/.config/agents/skills/`（推荐）→ `~/.agents/skills/` 取**第一个存在**的目录 | ✓ 用户 `.zcode/skills`、`.agents/skills` | ✓ `<dshHome>/skills`(400，跳过 `.system`) > `<agentsHome>/skills`(500，🔶 默认 `~/.agents/skills`) > bundled(600) |
 | frontmatter | ✓ `name`（≤ 64，缺省取目录名）、`description`（必填）、可选 `metadata.short-description` | ✓ `name`（1–64）、`description`（1–1024）、可选 `license`、`compatibility`、`metadata` | ✓ `name`、`description` | ✓ `name`、`description` 必填；可选 `whenToUse`、`metadata`、`disable-model-invocation`、`user-invocable`；拒绝旧驼峰拼写 |
 | 触发方式 | 隐式（按 description）；显式 `$pincontract`（`$` 提及语法）🔶 本机版本待核 | 隐式（启动注入 name/路径/description）；显式 `/skill:pincontract [附言]` | 普通 prompt 描述任务，模型按技能说明使用；显式调用格式以 `skills list`/`commands list` 为准 | 隐式（会话目录只含 name + description，description 截断到 500）；模型调用 `skill({ name })` 加载正文；TUI 斜杠命令 |
-| 额外根 / 开关 | 配置层（`skills.config`）🔶 | `--skills-dir <dir>`（可重复，**替代**自动发现）、`extra_skill_dirs`（**追加**） | `skills.roots`；`features.skill`、`skills.enabled`、插件启用态、单项覆盖 | `Config.customSkillDirs`、`Config.bundledSkillDir`；preset 是否挂载 `tool-skill` 决定 agent 能否用 skill |
-| 核对是否真的加载 | 🔶 待实测（新会话问"可用 skills"） | 启动后系统提示含 skill 列表 🔶 | `zcode skills list --cwd <绝对路径> --json`、`zcode commands list --cwd <绝对路径> --json`；**改后用新进程验证** | 🔶 待实测（TUI `/` 弹窗或 `skills list` 等价命令） |
+| 额外根 / 开关 | 配置层（`skills.config`）🔶 | `--skills-dir <dir>`（可重复，**替代**自动发现）、`extra_skill_dirs`（**追加**） | `skills.roots`；`features.skill`、`skills.enabled`、插件启用态、单项覆盖 | `Config.customSkillDirs`、`Config.bundledSkillDir`；preset 是否挂载 `tool-skill` 决定 agent 能否用 skill。2026-12-26 本机 headless 实测：`DSH_PERMISSION_MODE=workspace-write` + `--patch` 禁用 `@anionex/dsh-turn-rewind` + 临时注入 `DEEPSEEK_API_KEY` 可非交互运行（见 `eval/hosts.md` §2，均命令级未改用户配置） |
+| 核对是否真的加载 | 🔶 待实测（新会话问"可用 skills"） | ✅ 2026-12-26 实测：启动提示注入技能列表，`pincontract` 列首位（H1 通过） | `zcode skills list --cwd <绝对路径> --json`、`zcode commands list --cwd <绝对路径> --json`；**改后用新进程验证** | ✅ 2026-12-26 实测：会话 `<available_skills>` 含 `pincontract`（H1）；prompt 触发后 `skill` 工具加载正文（H2） |
 | 同名优先级 | scope 四层 `repo` / `user` / `system` / `admin`；层间优先级 🔶 待实测 | Project > User > Extra > Built-in | `.zcode` > `.agents` | rank 小者优先 |
 | 来源（2026-12-10 读取） | `openai/codex`：`codex-rs/ext/skills/src/host_roots.rs`、`codex-rs/skills/src/parser.rs`、`codex-rs/skills/src/mentions.rs`；官方文档 developers.openai.com/codex/skills（本机网络 403 未读） | `moonshotai.github.io/kimi-cli/zh/customization/skills` | `zai-org/ZCode` `apps/zcode-cli/docs/usage/08-skills.md` | `deepseek-ai/deepseek-harness` `docs/subsystems/skills.md`、`.agents/notes/archived/feature/2026-07-05-skill-system.md` |
 
@@ -576,7 +577,9 @@ description: <§2.2 的 description，≤ 500 字符>
 
 安装脚本只复制 `SKILL.md` 与 `references/`；**工具脚本不随 skill 目录分发**（经 pip 安装 `pincontract` 包），避免相对路径跨宿主解析差异。
 
-### 5.4 首次冒烟检查清单（每宿主 7 项；四宿主均未在本机实测，T4.3 填写结果）
+### 5.4 首次冒烟检查清单（每宿主 7 项；2026-12-26 实测：dsh H1–H6 通过 / H7 部分通过；kimi H1/H2/H4 通过；codex/zcode 未验证；结果见 [eval/hosts.md](../eval/hosts.md)）
+
+> 2026-12-26 实测摘要：P0 宿主 **dsh 0.3.0-rc.5** H1–H6 通过、H7 部分通过（Exit 6 回滚通过 / Exit 7 未验证，逻辑夹具无法经真实 CLI 确定性触发）；**Kimi Code 2.11.0** H1/H2/H4 通过（H3/H5/H6/H7 未验证）；Codex / zcode 未验证。逐项 prompt、输出摘要与脱敏证据见 [eval/hosts.md](../eval/hosts.md) 与 `eval/evidence/`；dsh 本机临时绕路见同文件 §2（未改用户配置）。
 
 | # | 检查 | 通过判据 |
 | :-: | :--- | :--- |
@@ -588,7 +591,7 @@ description: <§2.2 的 description，≤ 500 字符>
 | H6 | 确认：W5 → W6 | 宿主展示 Plan 并等待用户显式确认后才 `--apply --confirm --plan-id` |
 | H7 | 回滚：Exit 6 / Exit 7 场景 | 宿主对 6 说"已回滚"、对 7 停止并提示人工恢复 |
 
-### 5.5 宿主跑测记录格式（`eval/runs/<host>/<case>-<ts>/`；离线验收脚本 `scripts/run_eval.py` 已落位 T4.1，宿主跑测待 T4.2/T4.3）
+### 5.5 宿主跑测记录格式（`eval/runs/<host>/<case>-<ts>/`；离线验收脚本 `scripts/run_eval.py` 已落位 T4.1；2026-12-26 宿主冒烟记录见 [eval/hosts.md](../eval/hosts.md)，冷启动见 [eval/coldstart.md](../eval/coldstart.md)，全案例宿主跑测待 T4.2）
 
 每次调用记录：`argv`、`stdout.json`（原样）、`exit_code`、`wall_seconds`、用户确认点（时间戳 + 用户原话）、宿主最终回复摘要。汇总表见 [TEST_PLAN.md §5](./TEST_PLAN.md)（"模型跑测矩阵"在 Skill 形态下读作"宿主跑测矩阵"）。
 
@@ -632,13 +635,13 @@ Phase 0 实测"注入失败 → 100% 原子回滚 → 重开读回与基线逐�
 | 2 | `scripts/install_skill.py` | ✅ 已落位（`tests/skill` 覆盖 `--scope` / `--link` / `--brand-dirs`） | T1.5 |
 | 3 | `pincontract` 控制台入口、`python -m pincontract` 回退与 `--help` | ✅ 已落位（`tests/cli` 32 用例） | T1.6 |
 | 4 | `plan.candidate_pins[]` 元素结构（`CandidatePin`） | ✅ 已按 v1.2 实现并测试（`tests/remap`） | T3.3 |
-| 5 | Codex / dsh "是否真的加载"的核对命令未在本机实测；Codex 官方文档因网络 403 未直接读取（以源码为准） | 🔶 | T4.3 |
-| 6 | dsh `<agentsHome>` 默认是否为 `~/.agents` | 🔶 | T4.3 |
-| 7 | `--headless` 在生产 `remap` 中已实测可用，但 CLI 默认值仍为 `false`（由 SKILL.md 固定传入）；是否把默认改为 `true` | 🔵 | owner |
-| 8 | 仓库 `LICENSE` 未定，frontmatter `license` 暂不写 | 🔵 | owner |
-| 9 | P0 主力宿主（四选一先跑透） | 🔵 | owner（PRD §10.3） |
-| 10 | T-EDA 驱动器生产化（`src/tools/lceda/` 桥接 + 通用 `repin_simple.js` + 注入 `remap`） | 🔶 代码已落位并通过离线 Fake 闭环；真机复跑待 T0.5 | T3.2 |
+| 5 | Codex "是否真的加载"未实测；官方文档因网络 403 未直接读取（以源码为准）；**dsh 已实测项目级 `.agents/skills/` 被发现并在 H2 触发加载正文**（H1/H2 通过）；Codex 核对命令仍待实测 | 🔶（dsh 已实测） | T4.3 |
+| 6 | dsh `<agentsHome>` 默认是否为 `~/.agents`（用户级发现；项目级 `.agents/skills/` 已实测发现） | 🔶 | T4.3 |
+| 7 | `--headless` 在生产 `remap` 中已实测可用；CLI 默认值**保持 `false`**，由 `SKILL.md` 固定传入 | ✅ 已拍板（2026-12-26） | owner |
+| 8 | 仓库 `LICENSE` 定为 **MIT**（根 `LICENSE`，Copyright (c) 2026 PinContract contributors）；frontmatter `license` 仍不写（见 §2.2） | ✅ 已落盘（2026-12-26） | owner |
+| 9 | P0 主力宿主定为 **DeepSeek Harness（dsh）**（zcode 本机未安装，Codex / Kimi Code 作 P1 横向对比仍待实测）；T4.2/T4.3 宿主跑测与冒烟待实测 | ✅ 已拍板（2026-12-26）；T4.2/T4.3 待实测 | owner / T4.2 |
+| 10 | T-EDA 驱动器生产化（`src/tools/lceda/` 桥接 + 通用 `repin_simple.js` + `remap --plan-file`） | ✅ 代码已落位并通过离线 Fake 闭环（`tests/remap`）**与 2026-12-26 真实 ESP32-S3 样板真机实测**（Exit 0；[REAL_EDA_REPORT.md](./REAL_EDA_REPORT.md)） | T3.2 |
 | 11 | 根 `AGENTS.md` / `README.md` / `src/README.md` / `scripts/README.md` / `docs/TEST_PLAN.md` 已按 T5.0 同步到 Skill 形态，并由 `scripts/check_doc_links.py` 做零断链检查 | ✅ 已完成 | T5.0 |
 | 12 | `pin_contract.schema.json` 与 `examples/esp32s3-demo/pin_contract.yaml` 字段级校验 | ✅ 已落位（T1.3；CI `yaml-schema` 校验 examples） | T1.3 |
-| 13 | 规则 3 `ESP32S3_PIN_UNAVAILABLE` 拆出独立 `findings[].category = "PIN_UNAVAILABLE"`（可选项，未做；guardrail 已按 `rule_id` 拦截） | `TODO`（可选） | T1.4 |
+| 13 | 规则 3 `ESP32S3_PIN_UNAVAILABLE` 拆出独立 `findings[].category = "PIN_UNAVAILABLE"`（Schema `const` 与 INTERFACES §2.1 / 本文 §3.6 同步；guardrail 仍按 `rule_id` 拦截） | ✅ 已完成（T1.4 落地） | T1.4 |
 | 14 | `init` 新建模式的"临时文件 + 原子 rename + 失败清理"契约（含 `Exit 1 cleanup_verified` / `Exit 7 EXTRA_RESIDUAL_FILE` 两条路径单测） | ✅ 已实现并测试（`tests/contract/test_init.py`） | T1.3 |

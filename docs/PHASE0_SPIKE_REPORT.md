@@ -393,6 +393,11 @@ eda.sys_Environment.getEditorCurrentVersion()                      -> string（"
    用同一脚本复跑一次（`--sample-dir` 只解耦了「555 样本放在哪」，**不是换样本即可直接用**：入口文件
    `LiIon-555-Breathing-Light.eprj3`、`REPO_FILES`、`tests/fixtures/phase0/555-baseline.sha256`、`ENET_REFERENCE`
    与 `PLAN` 里的信号/引脚/导线几何都仍是 555 的值，换样板时要一并替换，或先把它们抽成独立配置文件）。
+5. **真实 ESP32-S3 样板复跑已完成（2026-12-26，T0.5/T0.6/T3.2/T3.3）**：真实文件夹化 `.eprj3` 样板落位
+   `examples/esp32s3-real/`，真机单信号换脚（`status_led` GPIO4→GPIO2）+ 全量更新 PCB + 重开 ERC/PCB 校验 +
+   ESP-IDF v6.1 `idf.py build` 已通过；详见 [REAL_EDA_REPORT.md](./REAL_EDA_REPORT.md) 与
+   [tests/fixtures/real_eda/](../tests/fixtures/real_eda/README.md)。本报告 §5–§9 的 555 结论仍是 Phase 0
+   已实测事实与回归夹具（`scripts/phase0_repin_spike.py` 保留）。
 
 ## 附录 A · 新导线路径的碰撞校验
 

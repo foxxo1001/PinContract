@@ -31,7 +31,7 @@
 #      from_pin_and_net 就会把合法的「从 GPIO45 迁出」也误拦。Strapping 只由
 #      ESP32S3_STRAPPING_PIN（target_pin_only）在**迁入端**拦截。
 #   2. GPIO22~GPIO25 在 ESP32-S3 上不存在，available: false + reserved_for:
-#      NOT_PRESENT + 矩阵全 false，并命中 ESP32S3_PIN_UNAVAILABLE。
+#      NOT_PRESENT + 矩阵全 false，并命中 ESP32S3_PIN_UNAVAILABLE（category = PIN_UNAVAILABLE）。
 #   3. GPIO26~GPIO32 是 SPI0/1 Flash 固定总线：available 仍为 true（芯片上存在），
 #      但 reserved_for: SPI_FLASH、矩阵全 false、safe_candidate: false。
 #   4. GPIO33~GPIO37 在**通用** profile 下是普通可用脚；Octal PSRAM 模组
@@ -1078,11 +1078,10 @@ rules:
     message_template: "网络 {net} 属于电源/地保护网络（pin_contract.power_nets 与约束库取并集），既禁止迁出该网络上的 {signal_id}，也禁止将其他信号迁入。"
     datasheet_section: "项目级契约（docs/INTERFACES.md §4.1 power_ground_nets / §4.3 规则 2；ESP32-S3 Series Datasheet 电源引脚章节给出 VDD3P3/VDD_SPI 域定义）"
 
-  # 3. 不存在的引脚（GPIO22~GPIO25）。⚠ 契约 §2.1 的 findings.category 枚举没有
-  #    「PIN_UNAVAILABLE」，本规则暂用最近的 LOCKED_PIN_VIOLATION，已在 T1.2 PR
-  #    中提请回填 category 枚举（不改契约、不越权改 docs/）。
+  # 3. 不存在的引脚（GPIO22~GPIO25）。契约 §2.1 已定义独立 findings.category
+  #    「PIN_UNAVAILABLE」（T1.4 拆出，Schema const 同步）。
   - rule_id: "ESP32S3_PIN_UNAVAILABLE"
-    category: "LOCKED_PIN_VIOLATION"
+    category: "PIN_UNAVAILABLE"
     severity: "P0"
     guardrail_action: "BLOCK"
     scope_target: "target_pin_only"

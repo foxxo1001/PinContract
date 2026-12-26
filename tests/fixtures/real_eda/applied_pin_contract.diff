@@ -1,0 +1,44 @@
+--- a/pin_contract.yaml
++++ b/pin_contract.yaml
+@@ -1,16 +1,16 @@
+ version: '1.0'
+ baseline:
+-  confirmed_at: '2026-12-26T17:43:20+08:00'
+-  confirmed_by: init
++  confirmed_at: '2026-12-26T18:13:50+08:00'
++  confirmed_by: cli:remap
+   eprj3_path: hardware/esp32s3-real/esp32s3-real.eprj3
+   netlist_path: hardware/esp32s3-real/exports/esp32s3-real-Schematic.enet
+   firmware_pin_header: firmware/main/board_pins.h
+   firmware_project_dir: firmware
+   hashes:
+-    eprj3_tree_sha256: 1f71e98d4bf11ac9cb49c7c974c9f04fa0f80111e9f3ce026aace3919c4e7731
+-    netlist_sha256: 8aaf8299a26afd6702ff24a77c8f16fd922490fdbe3d4b6b5b6dd6cdec34e495
+-    firmware_header_sha256: d1aa7bc0e54375f91a4d114e5638f47ecc9779d9045ddedf6c35ffc8626bf909
+-    contract_content_sha256: 4b107b22a86a2477398067565eb4f4d9d781354c86a229ef6a8289bdc8d83ff7
++    eprj3_tree_sha256: ae2c6b57fdc149b9ed755f44fc4f7ea7ec12587cf531daa1c5749ae84369a2ff
++    netlist_sha256: bf4952a41fe982d4cbd27b464f19b91b4238da8db7068ca19d87eba8906d5cc0
++    firmware_header_sha256: 94b5a37edef1115f3ea856d53f22331b2626e6c8375c5fcb062f547a3b773d40
++    contract_content_sha256: 47a11c97449fc3bf2b276d77fc38b680798832bc686bd1ff3b59051794b153e0
+   mcu:
+     designator: U1
+     part: ESP32-S3-WROOM-1-N16R8
+@@ -78,15 +78,15 @@
+   bus: GPIO
+   role: OUTPUT
+   hw:
+-    mcu_pin: GPIO4
+-    pad_number: '4'
++    mcu_pin: GPIO2
++    pad_number: null
+     net: LED_STAT
+     endpoints:
+     - R8.1
+   fw:
+     file: firmware/main/board_pins.h
+     macro: PIN_STATUS_LED
+-    value: 4
++    value: 2
+     style: integer
+ - id: uart_rx
+   bus: UART1
