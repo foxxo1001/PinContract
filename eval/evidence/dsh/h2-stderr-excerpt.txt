@@ -1,0 +1,18 @@
+[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)
+dsh: reasoning:
+The user asks: "帮我检查这个工程的引脚契约。请先复述你要调用的工作流步骤和会用到的 pincontract 命令（不要执行任何写入）。"
+
+They want me to first restate the workflow steps and pincontract commands I would call. They explicitly say do not execute any writes. This matches the `pincontract` skill. I must call the `skill` tool with name `pincontract` before taking task actions.
+
+Let me load the skill first.
+dsh: reasoning:
+The user wants a restatement of the workflow steps and pincontract commands I will use, without executing any writes. Actually, they said "请先复述你要调用的工作流步骤和会用到的 pincontract 命令（不要执行任何写入）。" So they just want the plan restated first. I shouldn't execute anything yet — just recite.
+
+I could also check the workspace to see what's there? They said "不要执行任何写入" — reading is fine, but the request is specifically "请先复述..." (first restate). I should just give the restatement. Maybe inspecting workspace files (read-only) is allowed but they asked to first restate the workflow. Best to just recite the plan, no commands executed.
+
+Let me write the restatement in Chinese, covering:
+- W0 前置环境自检: `lceda-pro doctor`, `pincontract --help` — readonly
+- W1 初始化基线 (only if no contract): `pincontract init ...`
+- W2 审计: `pincontract audit --contract pin_contract.yaml --fail-on P0|P1|none`
+- W3 护栏预检 (conditional, if user wants remap): `pincontract guardrail ...`
+- W4 sync (conditional): dry-run `pincontract sy

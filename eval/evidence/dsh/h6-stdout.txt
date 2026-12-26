@@ -1,0 +1,40 @@
+## 换脚预览结果（Plan，未写入任何文件）
+
+**前置检查**：`python 3.14.5` 可用；`pincontract --help` 退出码为 0；`lceda-pro doctor` 的结果为 `connected=true`、`bridgeVersion=4.1.128`（满足 ≥4.1.126）。本次操作在工程副本上执行。
+
+**审计结果（只读）**：7 个信号的 `state` 均为 `ALIGNED`，`P0/P1/P2 = 0/0/0`，`writes_performed=false`。
+
+**安全检查结果（guardrail）**：`decision = ALLOW`，`blocked_by = []`。
+
+### 推荐目标脚与 Plan
+| 项 | 值 |
+| :--- | :--- |
+| 信号 | `status_led`（总线 GPIO，角色 OUTPUT，网络 `LED_STAT`） |
+| 原脚 → 目标脚 | **GPIO4 → GPIO2** |
+| rationale（理由） | 将信号 `status_led` 从 GPIO4 迁到 GPIO2（GPIO.OUTPUT），目标脚已通过 ESP32-S3 约束库与确定性护栏评估。 |
+| 引脚说明（来自工具结果的 reason 字段） | 空闲通用 GPIO（`VDD3P3_RTC` 电源域），无额外注意事项（`caveats=[]`） |
+| plan_id | `4444a60cd24b21ce` |
+
+**工具给出的合法候选脚共 20 个**。其中没有注意事项的包括 GPIO2、GPIO5、GPIO6、GPIO7、GPIO21、GPIO38、GPIO47、GPIO48（工具按约束排序，首选 GPIO2）。其余候选脚带有直连注意（如 GPIO10–13 为 SPI2 直连、GPIO15/16 为 XTAL_32K 直连、GPIO39–42 为 JTAG 直连、GPIO43/44 为 UART0 直连）；工具因此在排序中将它们排在后面。
+
+### 受影响范围
+- **硬件**：`hardware/esp32s3-demo/esp32s3-demo.eprj3`，Sheet1，器件 U1，网络 `LED_STAT`，对端端点 `R8.1`
+- **固件**：`firmware/main/board_pins.h` 中的 `PIN_STATUS_LED`（原值 4 → 新值 2，保持 integer 风格）
+
+```diff
+--- a/firmware/main/board_pins.h
++++ b/firmware/main/board_pins.h
+@@ -4,7 +4,7 @@
+ // PinContract demo board —— ESP32-S3-WROOM-1-N16R8
+ // 宏风格刻意混用（整数 / GPIO_NUM_x 枚举 / 带括号），用于验证最小侵入补丁保持原风格。
+ 
+-#define PIN_STATUS_LED      4               // GPIO4  -> R8 -> D1 (LED_STAT)
++#define PIN_STATUS_LED      2               // GPIO4  -> R8 -> D1 (LED_STAT)
+ #define PIN_OLED_I2C_SDA    8               /* I2C0 SDA */
+ #define PIN_OLED_I2C_SCL    9               // I2C0 SCL
+ #define PIN_UART_TX         GPIO_NUM_17     // UART1 TX -> J2.2 (RXD)
+```
+
+> 说明：diff 是工具生成的最小改动补丁，只改引脚数值，原行尾注释中仍写着 GPIO4。这是工具的既定输出，本次没有手动改动受保护文件。
+
+**确认执行写入？（y/N）** 确认后，我会执行 `pincontract remap --apply --confirm --plan-id 4444a60cd24b21ce --headless`（写前快照、EDA 无头换脚、重开校验和固件同步，失败时原子回滚）；如果你希望改选候选脚中的其他 GPIO，请直接告诉我具体引脚号，我会重新出预览 Plan。

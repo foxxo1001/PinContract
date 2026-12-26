@@ -1,0 +1,7 @@
+以下是本会话技能目录中的全部 222 个技能（按目录字母顺序），均来自会话注入的 `<available_skills>` 清单。
+
+1. `3coding-visual` — 数学建模的代码实现与数据图表阶段，产出 RESULTS_REPORT.md 与论文可用图表 PDF。
+156. `pincontract` — PinContract 引脚契约工具（嘉立创 EDA .eprj3 与 ESP-IDF 固件引脚审计/换脚/回滚）。
+## 发现来源
+
+这些技能并非通过工具调用、目录扫描或文件读取获得，而是来自本会话的系统提示：DSH harness 在会话启动时注入的一段 `<system-reminder>`，其中 `<available_skills>` 区块即为当前可用技能的目录（“A skill is a reusable set of task-specific instructions. The following skills are available in this session”）。该目录每条只包含技能名与一段 description 摘要（部分本身已以 `...` 截断），不包含正文指令；要加载某个技能的完整说明，需按提示调用 `skill` 工具并传入精确名称——本次未调用任何工具，也未查看磁盘上的技能文件。此外同一批系统提示中还有工作目录/沙箱策略说明与 `~/.dsh/AGENTS.md`（包管理首选 pnpm）等内容，但与技能清单是分开的两部分。

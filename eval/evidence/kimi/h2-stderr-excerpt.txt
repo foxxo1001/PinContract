@@ -1,0 +1,9 @@
+ks if needed? Guardrail check_pin if suspected or specific. W4 sync dry-run only if hardware changes need sync, but for general audit optional. I should give standard complete workflow W0 W2 and result analysis, W3/4/5 conditional. No writes. User asks "会先说明...按什么工作流步骤...哪些命令（先不要真正执行写入）". Could just explain no commands actually run. Should mention reads audit doesn't export netlist, bridge unavailable still audit possible per skill. But how fresh netlist? audit --export-netlist perhaps write temp? Avoid. No need.
+
+  Should I inspect paths to concrete .eprj3 etc? Not necessary user asks plan. Existing pin_contract path given. Use placeholder for signal. `guardrail --action check_pin --to-pin GPIOx [--net...]`. Explain remap only dry-run still writes plan cache technically but no protected artifacts; user "先不要真正执行写入" fine dry-run allowed later. In this turn no execution.
+
+  Response should be Chinese short headings. Mention audit writes_performed false and hash no changes. Include init not run because file exists. Environment `python --version` and executable variable not a command? `pincontract --help`, `lceda-pro doctor`. W0 no writing. W2 audit fail on P2. Results interpretation P0 P1 P2. W3 targeted. W4 sync dry run if audit three-way drift. W5 remap dry run only if needed and approved plan, no apply. W6 not in this check.
+
+  Potential pincontract init not required. mention contract exists. Good.
+
+To resume this session: kimi -r session_8482dabe-2121-41f4-a3a0-4b66df2865f4

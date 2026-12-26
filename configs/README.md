@@ -1,8 +1,8 @@
 # configs/ — 芯片约束库与基线配置目录
 
-> **当前状态**：Phase 1 T1.2 已落位 ESP32-S3 确定性约束库（2 个 profile）与字段级 JSON Schema，
-> CI `yaml-schema` 门禁已对其做**真实字段级校验**（不再是 TODO）。
-> `pin_contract.template.yaml` 仍待 T1.3 随 `pincontract init` 一并落位。
+> **当前状态**：ESP32-S3 确定性约束库（2 个 profile）与两类字段级 JSON Schema 均已落位；
+> CI `yaml-schema` 门禁对 `configs/mcu/*.yaml` 与 `examples/**/pin_contract*.yaml` 做**真实字段级校验**。
+> 基线样例由 `pincontract init` 生成并人工补充角色/约束后落在 [examples/esp32s3-demo/pin_contract.yaml](../examples/esp32s3-demo/pin_contract.yaml)（无独立模板文件）。
 
 ## 已落位文件
 
@@ -12,9 +12,10 @@
 | `mcu/esp32_s3_generic.yaml` | ESP32-S3 通用芯片级规则（根 profile，`GPIO0`~`GPIO48` 全 49 键矩阵 + 规则 1~4、6~11） |
 | `mcu/esp32_s3_n16r8.yaml` | ESP32-S3-WROOM-1-N16R8 变体（`extends` 通用 profile，覆盖 `GPIO33`~`GPIO37` 为 Octal PSRAM 占用并追加规则 5） |
 
-## 规划内容
+## 已落位 Schema 与样例
 
-- `pin_contract.template.yaml`：`pin_contract.yaml` v1.0 模板（Schema 见 [docs/INTERFACES.md §3](../docs/INTERFACES.md)），随 T1.3 落位。
+- `schemas/pin_contract.schema.json`：`pin_contract.yaml` v1.0 字段级 Schema（见 [docs/INTERFACES.md §3](../docs/INTERFACES.md)）。
+- 样例基线：[examples/esp32s3-demo/pin_contract.yaml](../examples/esp32s3-demo/pin_contract.yaml)（7 信号健康基线，`audit` Exit 0）。
 - **安全红线**：禁止提交含真实密钥的 `.env`；仅允许提交脱敏配置模板。
 
 ## 约束库设计约定（下游约束引擎按此消费）

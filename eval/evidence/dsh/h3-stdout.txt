@@ -1,0 +1,36 @@
+审计已完成，全程只读：`pincontract audit --contract pin_contract.yaml --constraints-dir configs/mcu`，退出码为 `2`，`writes_performed = false`，并且审计前后各项文件哈希保持一致。
+
+## summary 统计
+
+| 字段 | 数值 |
+|---|---|
+| total_signals | 12 |
+| aligned | 11 |
+| hw_only_changed | 1 |
+| fw_only_changed | 0 |
+| both_converged | 0 |
+| conflict_diverged | 0 |
+| orphan_hw | 0 |
+| orphan_fw | 0 |
+| p0_count | 9 |
+| p1_count | 3 |
+| p2_count | 0 |
+
+唯一状态不是 ALIGNED 的信号是 `user_button`：状态为 HW_ONLY_CHANGED，基线值为 GPIO14，硬件值为 GPIO10，固件值为 GPIO14。
+
+## findings（12 条）
+
+| finding_id | rule_id | severity | 信号 | 引脚 |
+|---|---|---|---|---|
+| FND-001 | `ESP32S3_LOCKED_PIN` | P0 | `usb_fn` | GPIO19（网络 USB_FN，宏 PIN_USB_FN） |
+| FND-002 | `ESP32S3_SPI_FLASH_RESERVED` | P0 | `flash_cs` | GPIO26（网络 FLASH_CS，宏 PIN_FLASH_CS） |
+| FND-003 | `ESP32S3_OCTAL_PSRAM_RESERVED` | P0 | `psram_cs` | GPIO35（网络 PSRAM_CS，宏 PIN_PSRAM_CS） |
+| FND-004 | `ESP32S3_INPUT_ONLY_AS_OUTPUT` | P0 | `out_only` | GPIO46（网络 OUT_ONLY，宏 PIN_OUT_ONLY） |
+| FND-005 | `ESP32S3_STRAPPING_PIN` | P0 | `out_only` | GPIO46（网络 OUT_ONLY，宏 PIN_OUT_ONLY） |
+| FND-006 | `ESP32S3_STRAPPING_PIN` | P0 | `status_led` | GPIO45（网络 LED_STAT，宏 PIN_STATUS_LED） |
+| FND-007 | `ESP32S3_ADC2_WIFI_CONFLICT` | P0 | `adc2_sense` | GPIO11（网络 ADC2_SENSE，宏 PIN_ADC2_SENSE） |
+| FND-008 | `BUS_UART_TX_TX_SWAP` | P0 | `uart_tx` | GPIO17（网络 UART1_TXD，宏 PIN_UART_TX，对端 J2.2） |
+| FND-009 | `SYNC_DRIFT` | P0 | `user_button` | 硬件为 GPIO10，固件为 GPIO14（网络 BTN_USER，宏 PIN_USER_BUTTON，对端 SW1.1） |
+| FND-010 | `ESP32S3_USB_JTAG_CONFLICT` | P1 | `usb_fn` | GPIO19（网络 USB_FN，宏 PIN_USB_FN） |
+| FND-011 | `BUS_I2C_MISSING_PULLUP` | P1 | `oled_i2c_scl` | GPIO9（网络 I2C0_SCL，宏 PIN_OLED_I2C_SCL，对端 J3.3、R6.1） |
+| FND-012 | `BUS_I2C_MISSING_PULLUP` | P1 | `oled_i2c_sda` | GPIO8（网络 I2C0_SDA，宏 PIN_OLED_I2C_SDA，对端 J3.4、R5.1） |

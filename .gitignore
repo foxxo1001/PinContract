@@ -30,3 +30,11 @@ eval/runs/
 
 # Phase 0 spike scratch (never commit)
 tmp/
+
+# Local tool config, read-only reference sample & scratch log (never commit)
+.pi/
+LiIon-555-Breathing-Light/
+tmp_venv.log
+
+# loop-workflow runtime state
+.loop-workflow/

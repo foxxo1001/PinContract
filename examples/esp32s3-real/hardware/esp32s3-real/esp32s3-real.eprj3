@@ -1,0 +1,96 @@
+{
+  "name": "esp32s3-real",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-26 17:37:40",
+  "updated_at": "2026-12-26 17:37:40",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "PinContract real ESP32-S3 single-page sample (T0.5)",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "2d2973f9fc684ce6",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "cca52e198f9e107b": {
+        "uuid": "cca52e198f9e107b",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "cdc27d50ae142652": {
+        "uuid": "cdc27d50ae142652",
+        "name": "Schematic1",
+        "board": "cca52e198f9e107b",
+        "source": "",
+        "version": "1798277867572",
+        "updateTime": 1798277867572
+      }
+    },
+    "sheets": {
+      "e75487e48df489ad": {
+        "uuid": "e75487e48df489ad",
+        "title": "P1",
+        "schematic_uuid": "cdc27d50ae142652",
+        "zIndex": 1,
+        "source": "",
+        "version": "1798277867572",
+        "updateTime": 1798277867572
+      }
+    },
+    "pcbs": {
+      "fb64dfbf3e7e6c28": {
+        "uuid": "fb64dfbf3e7e6c28",
+        "title": "PCB1",
+        "board": "cca52e198f9e107b",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1798277876036",
+        "updateTime": 1798277876036
+      }
+    },
+    "panels": {
+      "3462f258a4e6107c": {
+        "uuid": "3462f258a4e6107c",
+        "title": "Panel1",
+        "zIndex": null
+      }
+    },
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "2d2973f9fc684ce6",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": false,
+          "nonElectronicUpdatePcb": false
+        }
+      }
+    }
+  }
+}

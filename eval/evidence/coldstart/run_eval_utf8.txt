@@ -1,0 +1,16 @@
+[PASS] D1  case0: 健康基线零误报反证（Case 0） (0.83s)
+[PASS] D1  case1: 跨层语义审计 9 项埋雷（Case 1） (1.26s)
+[PASS] D2a case2: 硬件单边变更同步固件（Case 2） (2.69s)
+[PASS] D2a case_sync_exit8: 混合批次 COMMITTED 后委托计划缓存写失败（Exit 8，T2.3 专项） (1.89s)
+[PASS] D2b case3: 单信号反向换脚（Case 3，apply 走离线模拟 EDA） (1.88s)
+[PASS] D3  case3_guard: remap 执行模式缺 lceda-pro 零写入（Exit 11） (1.68s)
+[PASS] D3  case4: 非法拦截与追问护栏（Case 4 / GRD-01~05） (5.79s)
+[PASS] D3  case5: 双边冲突三方裁决（Case 5） (2.69s)
+[PASS] D4  fi04_sync: FI-04 固件编译失败 → sync 回滚（Exit 6） (0.95s)
+[PASS] D4  fi01: FI-01 EDA 换脚失败 → remap 回滚（Exit 6，离线模拟 EDA） (1.01s)
+[PASS] D4  fi02: FI-02 会话销毁失败/无法复核 → Exit 7（离线模拟 EDA） (0.98s)
+[PASS] D4  fi03: FI-03 重开校验失败 → remap 回滚（Exit 6，离线模拟 EDA） (1.04s)
+[PASS] D4  fi04_remap: FI-04 换脚后编译失败 → 联动回滚 .eprj3+固件+基线（Exit 6） (1.06s)
+report: <tmp>/coldstart\eval\report.md
+run_dir: <tmp>/coldstart\eval\runs\local\20261226-175046
+offline acceptance: PASS (26.6s)

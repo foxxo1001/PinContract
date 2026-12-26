@@ -1,0 +1,113 @@
+{
+  "schema_note": "T0.5/T0.6 真机验收摘要（脱敏；原始 CLI JSON 在运行目录已忽略）",
+  "environment": {
+    "os": "Windows 11",
+    "lceda_bridge_version": "4.1.128.eafc08c8",
+    "mode": "HALF_OFFLINE",
+    "python": "3.14.5",
+    "firmware_compile_extra": "ESP-IDF v6.1 idf.py build (esp32s3) rc=0, 1079 steps, esp32s3_real.bin 169856 bytes"
+  },
+  "sample": {
+    "path": "examples/esp32s3-real/",
+    "mcu": "ESP32-S3-WROOM-1-N16R8",
+    "profile": "esp32_s3_n16r8",
+    "signals": 7,
+    "healthy_audit": "Exit 0, 7/7 aligned, 0 findings"
+  },
+  "preview": {
+    "status": "dry_run",
+    "exit_code": 0,
+    "plan_id": "005a6ee39b04a377",
+    "from_pin": "GPIO4",
+    "to_pin": "GPIO2",
+    "signal_id": "status_led",
+    "net": "LED_STAT",
+    "request_text": "把 status_led 换到安全空闲脚"
+  },
+  "apply": {
+    "status": "applied",
+    "exit_code": 0,
+    "writes_performed": true,
+    "elapsed_duration_ms": 69342,
+    "plan_id": "005a6ee39b04a377",
+    "snapshot_id": "20261226T101350Z_remap_36aa8120",
+    "snapshot_status": "COMMITTED",
+    "session_destroyed_verified": true,
+    "baseline_updated": true,
+    "steps": [
+      "baseline_read",
+      "repin_schematic",
+      "pcb_import_changes_and_save",
+      "export_updated_netlist",
+      "reopen_and_read"
+    ],
+    "lceda_version": "4.1.128.eafc08c8"
+  },
+  "netlist_verification": {
+    "old_pin_disconnected": true,
+    "new_pin_connected": true,
+    "other_endpoints_unchanged": true,
+    "unrelated_tracks_unchanged": true,
+    "diff_summary": "LED_STAT: U1 pin 4(GPIO4) -> 38(GPIO2); endpoints ['R8-1'] unchanged=True"
+  },
+  "erc_check": {
+    "reopened": true,
+    "passed": true,
+    "new_unexpected_errors": []
+  },
+  "pcb_check": {
+    "reopened": true,
+    "passed": true,
+    "new_unexpected_drc": [],
+    "expected_unrouted_ratsnest": [
+      {
+        "net": "LED_STAT",
+        "from": {
+          "x": 198.55599999999998,
+          "y": -550.4084
+        },
+        "to": {
+          "x": 1258.9805,
+          "y": -597.1264
+        },
+        "label": "待布线（Expected Unrouted）"
+      }
+    ]
+  },
+  "fw_verification": {
+    "patched": true,
+    "mode": "syntax_only",
+    "exit_code": 0,
+    "passed": true
+  },
+  "hashes_raw_bytes": {
+    "baseline": {
+      "sch_esch2": "2ed1545ed5b687191824d5735a7dbba8dffa9e2c2863f388a46b5dfc1eea8544",
+      "pcb_epcb2": "82e8e1451f4d2934b1257a971d3c311a3d4d4d48143e1a6671019a92c011e169",
+      "board_pins_h": "d1aa7bc0e54375f91a4d114e5638f47ecc9779d9045ddedf6c35ffc8626bf909",
+      "pin_contract_yaml": "dd9479583d6209629f53fe03d3737a27c2d1c692f01da0ece4b131ffe0a696d8"
+    },
+    "after_apply": {
+      "sch_esch2": "747cfb8c71f328553a9f57d45d3ee5bfcdc8ec5b68e0423dd4b67c17be87be73",
+      "pcb_epcb2": "a99865e8d495e24999d7c65c67067519507f8daaae8122a283a47ab7d3c67892",
+      "board_pins_h": "94b5a37edef1115f3ea856d53f22331b2626e6c8375c5fcb062f547a3b773d40",
+      "pin_contract_yaml": "4911c8c4d63025a33ab75531503f09605e0b9f901678e2d8d02ff11b6daf2ec2"
+    }
+  },
+  "contract_hashes_before": {
+    "contract_sha256": "dd9479583d6209629f53fe03d3737a27c2d1c692f01da0ece4b131ffe0a696d8",
+    "eprj3_tree_sha256": "1f71e98d4bf11ac9cb49c7c974c9f04fa0f80111e9f3ce026aace3919c4e7731",
+    "eprj3_file_count": 6,
+    "netlist_sha256": "8aaf8299a26afd6702ff24a77c8f16fd922490fdbe3d4b6b5b6dd6cdec34e495",
+    "firmware_header_sha256": "d1aa7bc0e54375f91a4d114e5638f47ecc9779d9045ddedf6c35ffc8626bf909"
+  },
+  "contract_hashes_after": {
+    "hash_mode": "raw_bytes",
+    "contract_sha256": "4911c8c4d63025a33ab75531503f09605e0b9f901678e2d8d02ff11b6daf2ec2",
+    "eprj3_tree_sha256": "ae2c6b57fdc149b9ed755f44fc4f7ea7ec12587cf531daa1c5749ae84369a2ff",
+    "eprj3_file_count": 6,
+    "netlist_sha256": "bf4952a41fe982d4cbd27b464f19b91b4238da8db7068ca19d87eba8906d5cc0",
+    "firmware_header_sha256": "94b5a37edef1115f3ea856d53f22331b2626e6c8375c5fcb062f547a3b773d40",
+    "integrity_anomalies": []
+  }
+}

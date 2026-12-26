@@ -1,0 +1,14 @@
+同步未成功，工具已自动完整回滚（Exit `6`，`writes_performed: false`）。
+
+- 检测结果：`status_led` 为 `HW_ONLY_CHANGED`，硬件网表已变为 `GPIO10`，固件与基线仍为 `GPIO4`。
+- 已生成补丁：`PIN_STATUS_LED 4 → 10`。
+- 执行校验：`syntax_only` 失败，根因是 `firmware/main/board_pins.h:15` 存在既有语法错误：
+
+```c
+static const int t5_forced_syntax_error = ;
+```
+
+- 回滚状态：`rollback_verified: true`，固件与 `pin_contract.yaml` 的哈希均与写入前一致，基线未推进。
+- 快照目录：`.pincontract_snapshots/20261226T094703Z_sync_6ede6b66`
+
+当前固件仍是 `GPIO4`。按规则该头文件只能经 `pincontract` 工具修改，需先清除第 15 行的语法错误；处理后即可重新执行 `sync --apply --confirm --verify-mode syntax_only` 完成 GPIO10 同步。

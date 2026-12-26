@@ -59,6 +59,10 @@ jobs:
 
           echo "SSOT document structure and repository guardrails OK."
 
+      - name: Check Markdown links and anchors
+        shell: bash
+        run: python3 scripts/check_doc_links.py
+
   lint:
     name: Python Lint
     runs-on: ubuntu-latest
@@ -283,3 +287,15 @@ jobs:
               gcc -x c -std=c11 -fsyntax-only -Wall -Wextra "${include_flags[@]}" "$hdr"
             fi
           done <<< "$header_files"
+
+          c_sources=$(find examples -type f -path "*/firmware/main/*.c" 2>/dev/null | sort || true)
+          if [ -z "$c_sources" ]; then
+            echo "::notice::examples/ 暂无固件源文件，跳过固件语法门禁。"
+            exit 0
+          fi
+          while IFS= read -r src; do
+            [ -z "$src" ] && continue
+            src_dir=$(dirname "$src")
+            echo "Checking example firmware source syntax: $src"
+            gcc -x c -std=c11 -fsyntax-only -Wall -Wextra "${include_flags[@]}" -I "$src_dir" "$src"
+          done <<< "$c_sources"

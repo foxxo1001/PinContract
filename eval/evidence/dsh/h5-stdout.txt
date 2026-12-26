@@ -1,0 +1,28 @@
+引脚约束检查已阻止这次换脚，**没有写入任何文件**（`writes_performed = false`，操作前后的 6 个哈希全部一致）。
+
+## 原因：GPIO14 已被占用
+
+`guardrail` 返回 **Exit 5 `NEEDS_CLARIFICATION`**（退出码 5：需要你确认），拦截规则 `pin_occupied`（P1）：
+
+> 目标引脚 GPIO14 已被网络 `BTN_USER` 占用，请确认是否改选其他空闲脚。
+
+占用情况（`pin_contract.yaml`）：
+
+| 信号 | 固件宏 | 当前引脚 | 网络 | 对端 |
+| :--- | :--- | :--- | :--- | :--- |
+| `user_button` | `PIN_USER_BUTTON` = `(14)` | **GPIO14** | `BTN_USER` | `SW1.1` |
+
+也就是说，要把 `status_led`（当前 GPIO4、`PIN_STATUS_LED`、网络 `LED_STAT`）换到 GPIO14，会与用户按键冲突。
+
+## 需要你确认（工具给出的选项，请选一项）
+
+1. **GPIO2**（空闲通用 GPIO）
+2. **GPIO5**（空闲通用 GPIO）
+3. **GPIO6**（空闲通用 GPIO）
+4. **中止**
+
+其他合法空闲脚（供参考；带注意事项的均不能免确认直接改用）：GPIO7、GPIO10、GPIO11、GPIO12、GPIO13、GPIO15、GPIO16、GPIO21、GPIO38、GPIO39、GPIO40、GPIO41、GPIO42、GPIO43、GPIO44、GPIO47、GPIO48。其中 10–13 是 SPI2 的 IO_MUX 直连脚，15、16 是 XTAL_32K 直连脚，39–44 会影响 JTAG/UART0 调试下载通道。
+
+如果你坚持使用 GPIO14，需要先决定 `user_button` 的处理方式，例如先把它挪到别的空闲脚，再单独给我确认；在此之前我不会绕过这个错误码执行。
+
+请告诉我选择哪一项（或「中止」），我再继续做换脚预览（`remap` Dry-Run），给你看 Plan 和固件 diff，确认后才执行写入。
